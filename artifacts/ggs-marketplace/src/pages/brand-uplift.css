@@ -1,7 +1,6 @@
 /* Landing uplift: floating pill header, rounded cards, pill buttons, use-case chips,
    stacked feature cards, drifting shapes. Two looks: .look-terracotta and .look-orange. */
 .site-shell { --up-radius: 28px; --up-ink: #1d202f; --up-cream: #f8f5ee; --up-navy: #14163a; }
-.site-shell.look-terracotta { --up-accent: #c4502f; --up-accent-soft: #ffd9c9; --up-hero-bg: #f8f5ee; --up-hero-ink: #1d202f; }
 .site-shell.look-orange { --up-accent: #ff4f1a; --up-accent-soft: #ffe1d4; --up-hero-bg: #ff4f1a; --up-hero-ink: #fff6e8; }
 
 /* Floating pill header */
@@ -104,3 +103,7 @@
   .site-shell .chip { padding: 10px 15px; font-size: 14px; }
 }
 @media (prefers-reduced-motion: reduce) { .site-shell .hero-float { animation: none; } .site-shell .hero-art:hover img, .site-shell .chip:hover { transform: none; } }
+
+.site-shell .hero-art { height: auto; aspect-ratio: 1200 / 560; background: #fbf1e2; }
+.site-shell .hero-art picture, .site-shell .hero-art img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center bottom; }
+@media (max-width: 640px) { .site-shell .hero-art { aspect-ratio: 600 / 520; height: auto; } .site-shell .art-caption { display: none; } }

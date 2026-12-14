@@ -168,7 +168,7 @@ function Home() {
     t('pages.homeTitle'),
     t('pages.description'),
   );
-  const look = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('look') === 'orange' ? 'look-orange' : 'look-terracotta';
+  const look = 'look-orange';
   const chips = t('brandHome.chips', { returnObjects: true }) as string[];
   return (
     <div className={`site-shell ${look}`}>
@@ -197,13 +197,16 @@ function Home() {
               </div>
             </div>
             <figure className="hero-art">
-              <img
-                src={`${import.meta.env.BASE_URL}brand/live-landing-crop.jpg`}
-                width="1024"
-                height="512"
-                alt={t('brandHome.heroAlt')}
-                fetchPriority="high"
-              />
+              <picture>
+                <source media="(max-width: 640px)" srcSet={`${import.meta.env.BASE_URL}brand/hero-mascot-single.svg`} />
+                <img
+                  src={`${import.meta.env.BASE_URL}brand/hero-mascots.svg`}
+                  width="1200"
+                  height="560"
+                  alt={t('brandHome.heroAlt')}
+                  fetchPriority="high"
+                />
+              </picture>
               <figcaption className="art-caption">{t('home.caption')}</figcaption>
             </figure>
             <a className={`hero-scroll-cue ${reduced ? 'is-static' : ''} ${cueVisible ? '' : 'is-hidden'}`} href="#how-it-works" aria-label={t('cue')} aria-hidden={!cueVisible} tabIndex={cueVisible ? undefined : -1} data-testid="link-hero-scroll-cue" onClick={(event) => {
