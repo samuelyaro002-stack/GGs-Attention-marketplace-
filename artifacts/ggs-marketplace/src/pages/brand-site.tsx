@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { SitePreferences } from '@/components/site-preferences';
 import './brand-site.css';
+import './brand-uplift.css';
 import { EcosystemMarquee } from '@/components/ecosystem-marquee';
 
 const logoSrc = `${import.meta.env.BASE_URL}brand/logo.svg`;
@@ -167,11 +168,16 @@ function Home() {
     t('pages.homeTitle'),
     t('pages.description'),
   );
+  const look = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('look') === 'orange' ? 'look-orange' : 'look-terracotta';
+  const chips = t('brandHome.chips', { returnObjects: true }) as string[];
   return (
-    <div className="site-shell">
+    <div className={`site-shell ${look}`}>
       <Header />
       <main>
         <section className="hero">
+          <span className="hero-float f1" aria-hidden="true" />
+          <span className="hero-float f2" aria-hidden="true" />
+          <span className="hero-float f3" aria-hidden="true" />
           <div className="container">
             <div className="hero-top">
               <div>
@@ -207,6 +213,14 @@ function Home() {
           </div>
         </section>
 
+        <section className="chips-section" aria-labelledby="chips-heading">
+          <div className="container">
+            <h2 id="chips-heading">{t('brandHome.chipsTitle')}</h2>
+            <div className="chips">
+              {Array.isArray(chips) && chips.map((chip) => <span className="chip" key={chip}>{chip}</span>)}
+            </div>
+          </div>
+        </section>
         <EcosystemMarquee />
         <section className="audience-section" aria-labelledby="audience-heading">
           <div className="container">
