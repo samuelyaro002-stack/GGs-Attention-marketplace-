@@ -34,8 +34,7 @@ build variable. It is public by design.
 1. Create the service from this GitHub repo (it detects the `Dockerfile`).
 2. Add the Postgres database and set `DATABASE_URL`.
 3. Add the variables above and the build argument, then deploy.
-4. Create the tables once, from the host's shell or a one-off command:
-   `pnpm --filter @workspace/db run push`
+4. Create the tables once. If the host has no shell, set `RUN_DB_PUSH=1`, redeploy, check the log for "Database tables are ready", then delete the variable. Otherwise run `pnpm --filter @workspace/db run push` from a shell.
 5. Check `https://<host-url>/api/healthz` returns OK, then open the host URL.
 
 ## 4. Point ggattention.app at it
