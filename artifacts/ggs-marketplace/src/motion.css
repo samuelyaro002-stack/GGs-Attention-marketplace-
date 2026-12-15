@@ -9,8 +9,8 @@
   --warning: 34 90% 34%;
   --error: var(--destructive);
   --brand-link: 16 75% 38%;
-  --primary: 16 76% 38%;
-  --primary-foreground: 40 45% 98%;
+  --primary: 14 100% 55%;
+  --primary-foreground: 225 23% 15%;
   --destructive: 3 75% 42%;
   --overlay: 225 23% 15%;
 }

@@ -197,16 +197,21 @@ function Home() {
               </div>
             </div>
             <figure className="hero-art">
-              <picture>
-                <source media="(max-width: 640px)" srcSet={`${import.meta.env.BASE_URL}brand/hero-mascot-single.svg`} />
-                <img
-                  src={`${import.meta.env.BASE_URL}brand/hero-mascots.svg`}
-                  width="1200"
-                  height="560"
-                  alt={t('brandHome.heroAlt')}
-                  fetchPriority="high"
-                />
-              </picture>
+              <div className="mascot-stage">
+                {(['cool', 'sign', 'point'] as const).map((pose, index) => (
+                  <img
+                    key={pose}
+                    className={`ms ms-${pose}`}
+                    src={`${import.meta.env.BASE_URL}brand/mascot-${pose}.webp`}
+                    width={pose === 'sign' ? 490 : 440}
+                    height={pose === 'sign' ? 524 : 500}
+                    alt={index === 1 ? t('brandHome.heroAlt') : ''}
+                    fetchPriority={index === 1 ? 'high' : undefined}
+                  />
+                ))}
+                <span className="ms-tag ms-tag-1">+120 XP</span>
+                <span className="ms-tag ms-tag-2">Paid in CELO</span>
+              </div>
               <figcaption className="art-caption">{t('home.caption')}</figcaption>
             </figure>
             <a className={`hero-scroll-cue ${reduced ? 'is-static' : ''} ${cueVisible ? '' : 'is-hidden'}`} href="#how-it-works" aria-label={t('cue')} aria-hidden={!cueVisible} tabIndex={cueVisible ? undefined : -1} data-testid="link-hero-scroll-cue" onClick={(event) => {

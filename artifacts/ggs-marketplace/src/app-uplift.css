@@ -1,0 +1,27 @@
+/* App uplift: floating pill header, logo swap, lift on cards, softer shadows. */
+.app-logo-dark { display: none; }
+.dark .app-logo-dark { display: block; }
+.dark .app-logo-light { display: none; }
+.market-header { pointer-events: none; }
+.market-header > * { pointer-events: auto; }
+.market-pill { transition: box-shadow .25s ease; box-shadow: 0 8px 30px rgba(29,32,47,.1); }
+.market-header.is-compact .market-pill { box-shadow: 0 10px 34px rgba(29,32,47,.16); }
+main .rounded-sm.border, main [class*="bg-card"] { transition: transform .22s ease, box-shadow .22s ease; }
+main a.rounded-sm.border:hover, main a[class*="bg-card"]:hover { transform: translateY(-3px); box-shadow: 0 14px 34px rgba(29,32,47,.12); }
+@media (prefers-reduced-motion: reduce) { main a.rounded-sm.border:hover, main a[class*="bg-card"]:hover { transform: none; } }
+
+/* Small mono eyebrows need more contrast than the bright orange fill colour gives on cream. */
+main p.font-mono.text-primary { color: hsl(14 85% 38%); }
+.dark main p.font-mono.text-primary { color: hsl(16 100% 68%); }
+
+/* GG cursor (fine pointers only; see components/custom-cursor.tsx) */
+.gg-cursor-dot, .gg-cursor-ring { position: fixed; inset: 0 auto auto 0; z-index: 9999; pointer-events: none; opacity: 0; transition: opacity .2s ease; will-change: transform; }
+.gg-cursor-live .gg-cursor-dot, .gg-cursor-live .gg-cursor-ring { opacity: 1; }
+.gg-cursor-typing .gg-cursor-dot, .gg-cursor-typing .gg-cursor-ring { opacity: 0; }
+.gg-cursor-dot::before { content: ''; display: block; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 999px; background: #ff5a1f; box-shadow: 0 0 0 2px #1d202f; }
+.gg-cursor-ring::before { content: ''; display: block; width: 36px; height: 36px; margin: -18px 0 0 -18px; border-radius: 999px; border: 2px solid #ff5a1f; background: rgba(255,90,31,.08); transition: width .2s ease, height .2s ease, margin .2s ease, background .2s ease, border-color .2s ease; }
+.gg-cursor-ring.is-hot::before { width: 60px; height: 60px; margin: -30px 0 0 -30px; background: rgba(255,90,31,.18); }
+.gg-cursor-ring.is-down::before { width: 26px; height: 26px; margin: -13px 0 0 -13px; background: rgba(255,90,31,.3); }
+.gg-cursor, .gg-cursor a, .gg-cursor button, .gg-cursor [role="button"], .gg-cursor summary, .gg-cursor label, .gg-cursor select { cursor: none; }
+.gg-cursor.gg-cursor-typing, .gg-cursor.gg-cursor-typing * { cursor: auto; }
+.gg-cursor input, .gg-cursor textarea { cursor: text; }

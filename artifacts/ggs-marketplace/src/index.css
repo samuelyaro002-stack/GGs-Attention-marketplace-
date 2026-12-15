@@ -100,7 +100,7 @@
 
   --sidebar-border: 225 18% 25%;
 
-  --sidebar-primary: 16 100% 65%;
+  --sidebar-primary: 14 100% 55%;
 
   --sidebar-primary-foreground: 225 23% 15%;
 
@@ -116,7 +116,7 @@
 
   --popover-border: 35 22% 84%;
 
-  --primary: 16 100% 65%;
+  --primary: 14 100% 55%;
 
   --primary-foreground: 225 23% 15%;
 
@@ -137,8 +137,8 @@
   --destructive-foreground: 40 45% 98%;
 
   --input: 35 22% 78%;
-  --ring: 16 100% 65%;
-  --chart-1: 16 100% 65%;
+  --ring: 14 100% 55%;
+  --chart-1: 14 100% 55%;
   --chart-2: 83 63% 54%;
   --chart-3: 44 95% 56%;
   --chart-4: 225 23% 35%;
@@ -147,7 +147,7 @@
   --app-font-sans: 'Space Grotesk', sans-serif;
   --app-font-serif: Georgia, serif;
   --app-font-mono: 'DM Mono', monospace;
-  --radius: 0.4rem;
+  --radius: 1.1rem;
   --shadow-2xs: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0); /*replace with H S L */
   --shadow-xs: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0); /*replace with H S L */
   --shadow-sm:

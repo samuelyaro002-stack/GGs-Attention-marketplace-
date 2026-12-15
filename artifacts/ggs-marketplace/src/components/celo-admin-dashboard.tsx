@@ -242,7 +242,7 @@ export function CeloAdminDashboard() {
     <div className="space-y-8">
       <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div className="max-w-2xl">
-          <p className="mb-3 flex items-center gap-2 font-mono text-[11px] uppercase tracking-[.18em] text-primary"><span className="h-px w-6 bg-primary" /> {t('admin.eyebrow')}</p>
+          <p className="mb-3 flex items-center gap-2 font-mono text-[11px] uppercase tracking-[.18em] text-primary">{t('admin.eyebrow')}</p>
           <h1 className="text-balance text-4xl font-semibold leading-[1] tracking-[-.05em] sm:text-5xl">{t('admin.title')}</h1>
           <p className="mt-4 text-[15px] leading-7 text-muted-foreground">{t('admin.intro')}</p>
         </div>

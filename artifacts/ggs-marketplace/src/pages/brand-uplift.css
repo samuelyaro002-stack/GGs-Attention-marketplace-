@@ -24,7 +24,7 @@
 .site-shell .button:active { transform: translateY(1px); box-shadow: 0 1px 0 rgba(29,32,47,.14); }
 .site-shell .button svg { transition: transform .2s ease; }
 .site-shell .button:hover svg { transform: translate(3px, -1px); }
-.site-shell .button.button-primary { background: var(--up-accent); color: #fffaf1; }
+.site-shell .button.button-primary { background: var(--up-accent); color: var(--up-ink); }
 .site-shell .button.button-primary:hover { background: color-mix(in srgb, var(--up-accent) 88%, #000); }
 .site-shell.look-orange .hero .button.button-primary { background: #fff6e8; color: #c93a0c; }
 .site-shell .menu-toggle { border-radius: 999px; }
@@ -90,7 +90,7 @@
 /* Closing section */
 .site-shell .final-cta { background: var(--up-navy); color: #fff6e8; border-radius: 48px; margin: 12px; padding: 96px 0; }
 .site-shell .final-cta h2 { font-weight: 500; }
-.site-shell .final-cta .button-dark { background: var(--up-accent); color: #fffaf1; }
+.site-shell .final-cta .button-dark { background: var(--up-accent); color: var(--up-ink); }
 .site-shell .site-footer { border-radius: 48px 48px 0 0; }
 
 @media (max-width: 800px) {
@@ -107,3 +107,26 @@
 .site-shell .hero-art { height: auto; aspect-ratio: 1200 / 560; background: #fbf1e2; }
 .site-shell .hero-art picture, .site-shell .hero-art img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center bottom; }
 @media (max-width: 640px) { .site-shell .hero-art { aspect-ratio: 600 / 520; height: auto; } .site-shell .art-caption { display: none; } }
+
+/* Mascot stage: three poses from the GG mascot sheet side by side; one on phones. */
+.site-shell .hero-art { aspect-ratio: auto; background: #12141d; padding: 12px; }
+.site-shell .mascot-stage { position: relative; display: grid; grid-template-columns: 1fr 1.25fr 1fr; gap: 12px; align-items: end; }
+.site-shell .mascot-stage .ms { display: block; width: 100%; height: auto; border-radius: 22px; object-fit: cover; }
+.site-shell .mascot-stage .ms-sign { transform: translateY(-14px); box-shadow: 0 24px 50px rgba(255,90,31,.28); }
+.site-shell .hero-art:hover img { transform: none; }
+.site-shell .mascot-stage .ms-sign { transition: transform .5s cubic-bezier(.2,.7,.2,1); }
+.site-shell .hero-art:hover .ms-sign { transform: translateY(-22px) rotate(-1.2deg); }
+.site-shell .ms-tag { position: absolute; padding: 8px 14px; border-radius: 999px; font: 600 13px/1 'Space Grotesk', system-ui, sans-serif; background: #fff4e6; color: #1d202f; box-shadow: 0 10px 24px rgba(0,0,0,.35); }
+.site-shell .ms-tag-1 { top: 14px; left: 34%; transform: rotate(-4deg); }
+.site-shell .ms-tag-2 { bottom: 20px; right: 34%; background: #ff5a1f; transform: rotate(3deg); }
+@media (max-width: 640px) {
+  .site-shell .mascot-stage { grid-template-columns: 1fr; }
+  .site-shell .mascot-stage .ms-cool, .site-shell .mascot-stage .ms-point { display: none; }
+  .site-shell .mascot-stage .ms-sign { transform: none; }
+  .site-shell .ms-tag-1 { left: 18px; top: 18px; } .site-shell .ms-tag-2 { right: 18px; }
+}
+@media (prefers-reduced-motion: reduce) { .site-shell .hero-art:hover .ms-sign { transform: translateY(-14px); } }
+.site-shell .mascot-stage { align-items: center; }
+.site-shell .mascot-stage .ms { aspect-ratio: 1 / 1.1; object-position: center top; }
+.site-shell .mascot-stage .ms-sign { aspect-ratio: 1 / 1.08; }
+.site-shell .hero-art .art-caption { display: none; }

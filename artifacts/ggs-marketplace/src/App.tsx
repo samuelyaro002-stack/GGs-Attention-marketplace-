@@ -1,3 +1,4 @@
+import { CustomCursor } from '@/components/custom-cursor';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ThemeProvider } from 'next-themes';
 import { animate, AnimatePresence, MotionConfig, motion, useReducedMotion } from 'framer-motion';
@@ -125,13 +126,17 @@ const dateLabel = (value: string | undefined, recently: string) =>
   value ? new Intl.DateTimeFormat(i18n.resolvedLanguage || 'en', { month: 'short', day: 'numeric' }).format(new Date(value)) : recently;
 
 function BrandMark({ compact = false }: { compact?: boolean }) {
+  const base = import.meta.env.BASE_URL;
   return (
-    <Link href="/" className="group flex items-center gap-3" data-testid="link-brand">
-      <span className="relative grid size-9 place-items-center rounded-sm bg-primary text-primary-foreground transition-transform group-hover:-rotate-6">
-        <span className="absolute size-3 rotate-45 border-2 border-current" />
-        <span className="absolute h-4 w-0.5 bg-current" />
-      </span>
-      {!compact && <span className="text-[15px] font-bold tracking-[-0.03em]">GG<span className="text-primary">.</span>ATTENTION</span>}
+    <Link href="/" className="group flex items-center" data-testid="link-brand" aria-label="GG Attention">
+      {compact ? (
+        <img src={`${base}brand/mark.svg`} width="36" height="36" alt="" className="transition-transform group-hover:-rotate-6" />
+      ) : (
+        <>
+          <img src={`${base}brand/logo.svg`} width="184" height="34" alt="GG Attention" className="app-logo-light h-[34px] w-auto" />
+          <img src={`${base}brand/logo-dark.svg`} width="184" height="34" alt="GG Attention" className="app-logo-dark h-[34px] w-auto" />
+        </>
+      )}
     </Link>
   );
 }
@@ -160,8 +165,8 @@ function Shell({ children }: { children: ReactNode }) {
   ];
   return (
     <div className="grain min-h-[100dvh] bg-background text-foreground">
-      <header className={`market-header sticky top-0 z-20 border-b border-border/70 bg-background/90 backdrop-blur-md ${compact ? 'is-compact' : ''}`}>
-        <div className={`mx-auto flex ${compact ? 'h-[58px]' : 'h-[68px]'} max-w-[1440px] items-center justify-between px-5 lg:px-10`}>
+      <header className={`market-header sticky top-3 z-20 px-3 ${compact ? 'is-compact' : ''}`}>
+        <div className={`market-pill mx-auto flex ${compact ? 'h-[56px]' : 'h-[64px]'} max-w-[1440px] items-center justify-between rounded-full border border-border bg-card/95 pl-5 pr-3 shadow-lg backdrop-blur-md lg:pl-6`}>
           <BrandMark />
           <nav className="hidden items-center gap-1 xl:flex" aria-label={t('nav.main')}>
             {nav.map(({ href, label, testId, icon: Icon }) => (
@@ -169,8 +174,8 @@ function Shell({ children }: { children: ReactNode }) {
                 key={href}
                 href={href}
                 data-testid={`link-nav-${testId}`}
-                className={`flex items-center gap-2 rounded-sm px-4 py-2 text-sm font-medium transition-colors ${
-                  location === href ? 'bg-foreground text-background' : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                className={`flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition-colors ${
+                  location === href ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                 }`}
               >
                 <Icon size={15} strokeWidth={1.8} />
@@ -189,7 +194,7 @@ function Shell({ children }: { children: ReactNode }) {
           <button
             type="button"
             onClick={() => setMobileOpen((open) => !open)}
-            className="grid size-9 place-items-center rounded-sm border border-border xl:hidden"
+            className="grid size-10 place-items-center rounded-full border border-border xl:hidden"
             data-testid="button-toggle-menu"
             aria-label={t(mobileOpen ? 'nav.menuClose' : 'nav.menuOpen')}
             aria-expanded={mobileOpen}
@@ -233,9 +238,9 @@ function PageIntro({ eyebrow, title, description, action }: { eyebrow: string; t
     <div className="mb-9 flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
       <div className="enter-up max-w-2xl">
         <p className="mb-3 flex items-center gap-2 font-mono text-[11px] uppercase tracking-[.18em] text-primary">
-          <span className="h-px w-6 bg-primary" /> {eyebrow}
+          {eyebrow}
         </p>
-        <h1 className="text-balance text-4xl font-semibold leading-[.98] tracking-[-.055em] sm:text-5xl lg:text-[4.5rem]">{title}</h1>
+        <h1 className="text-balance text-4xl font-medium leading-[.98] tracking-[-.055em] sm:text-5xl lg:text-[4.5rem]">{title}</h1>
         <p className="mt-5 max-w-xl text-[15px] leading-7 text-muted-foreground">{description}</p>
       </div>
       {action && <div className="enter-up enter-up-delay-1 shrink-0">{action}</div>}
@@ -1102,7 +1107,7 @@ function ScrollChrome() {
 }
 
 function App() {
-  return <MotionConfig reducedMotion="user"><ThemeProvider attribute="class" defaultTheme="system" enableSystem storageKey="ggs:theme"><WouterRouter base={basePath}><GGAuthProvider><QueryClientProvider client={queryClient}><AuthCacheInvalidator /><TooltipProvider><ScrollChrome /><Router /><Toaster /></TooltipProvider></QueryClientProvider></GGAuthProvider></WouterRouter></ThemeProvider></MotionConfig>;
+  return <MotionConfig reducedMotion="user"><ThemeProvider attribute="class" defaultTheme="system" enableSystem storageKey="ggs:theme"><WouterRouter base={basePath}><GGAuthProvider><QueryClientProvider client={queryClient}><AuthCacheInvalidator /><TooltipProvider><CustomCursor /><ScrollChrome /><Router /><Toaster /></TooltipProvider></QueryClientProvider></GGAuthProvider></WouterRouter></ThemeProvider></MotionConfig>;
 }
 
 export default App;
