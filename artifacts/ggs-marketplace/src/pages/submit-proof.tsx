@@ -1,0 +1,118 @@
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Link } from 'wouter';
+import { useTranslation } from 'react-i18next';
+import { ArrowRight, ImagePlus } from 'lucide-react';
+import { useListCampaigns } from '@workspace/api-client-react';
+import { Button } from '@/components/ui/button';
+import { useGGAuth } from '@/components/auth';
+import { apiMessage, useMyProfiles } from '@/lib/profiles';
+import { compressScreenshot, useMyProofSubmissions, useSubmitProof, useUploadProof } from '@/lib/proofs';
+
+const field = 'mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm';
+
+function ScreenshotPicker({ label, hint, file, onChange, testId }: { label: string; hint: string; file: File | null; onChange: (file: File | null) => void; testId: string }) {
+  const [preview, setPreview] = useState<string | null>(null);
+  useEffect(() => {
+    if (!file) { setPreview(null); return; }
+    const url = URL.createObjectURL(file);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+  return (
+    <div>
+      <p className="text-sm font-medium">{label}</p>
+      <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>
+      <label className="mt-2 flex min-h-28 cursor-pointer items-center justify-center gap-3 overflow-hidden rounded-xl border border-dashed border-border bg-background p-3 text-sm text-muted-foreground hover:border-primary" data-cursor="hover">
+        {preview ? <img src={preview} alt="" className="max-h-40 rounded-lg object-contain" /> : <span className="flex items-center gap-2"><ImagePlus size={18} aria-hidden="true" />{label}</span>}
+        <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" data-testid={testId} onChange={(e) => onChange(e.target.files?.[0] ?? null)} />
+      </label>
+    </div>
+  );
+}
+
+export default function SubmitProof() {
+  const { t } = useTranslation();
+  const { user, isLoaded, isSignedIn } = useGGAuth();
+  const profiles = useMyProfiles(user?.id);
+  const campaigns = useListCampaigns();
+  const mine = useMyProofSubmissions(user?.id);
+  const upload = useUploadProof();
+  const submit = useSubmitProof(user?.id);
+  const open = useMemo(() => (campaigns.data ?? []).filter((c) => c.rewardStatus === 'draft'), [campaigns.data]);
+  const [campaignId, setCampaignId] = useState(0);
+  const [link, setLink] = useState('');
+  const [post, setPost] = useState<File | null>(null);
+  const [analytics, setAnalytics] = useState<File | null>(null);
+  const [step, setStep] = useState<'idle' | 'working' | 'done'>('idle');
+  const [error, setError] = useState('');
+  useEffect(() => { if (!campaignId && open[0]) setCampaignId(open[0].id); }, [open, campaignId]);
+
+  if (!isLoaded) return <p role="status">{t('auth.accountLoading')}</p>;
+  if (!isSignedIn) {
+    return <div className="rounded-[1.2rem] border border-border bg-card p-6"><p className="text-sm">{t('proof.signIn', 'Sign in to submit proof of your post.')}</p><Button asChild className="mt-4"><Link href="/sign-in">{t('proof.signInButton', 'Sign in')} <ArrowRight size={15} /></Link></Button></div>;
+  }
+  if (profiles.data && !profiles.data.creator) {
+    return <div className="rounded-[1.2rem] border border-border bg-card p-6" data-testid="notice-creator-required"><p className="text-sm">{t('proof.needProfile', 'Create a creator profile and link your X account first, so GG can match your post to you.')}</p><Button asChild className="mt-4"><Link href="/join">{t('proof.openProfile', 'Create my creator profile')} <ArrowRight size={15} /></Link></Button></div>;
+  }
+
+  const run = async (event: FormEvent) => {
+    event.preventDefault();
+    setError('');
+    if (!campaignId) { setError(t('proof.pickCampaign', 'Choose a campaign.')); return; }
+    if (!post) { setError(t('proof.needPost', 'Add a screenshot of your post.')); return; }
+    setStep('working');
+    try {
+      const postImage = await compressScreenshot(post);
+      const postProof = await upload.mutateAsync({ campaignId, kind: 'post', image: postImage });
+      const analyticsProof = analytics ? await upload.mutateAsync({ campaignId, kind: 'analytics', image: await compressScreenshot(analytics) }) : null;
+      await submit.mutateAsync({ campaignId, link: link.trim(), postProofId: postProof.id, analyticsProofId: analyticsProof?.id });
+      setStep('done'); setPost(null); setAnalytics(null); setLink('');
+    } catch (e) {
+      setStep('idle');
+      setError(apiMessage(e, e instanceof Error ? e.message : t('profiles.tryAgain', 'Something went wrong. Try again.')));
+    }
+  };
+  const statusText: Record<string, string> = {
+    submitted: t('proof.statusSubmitted', 'Waiting for the campaign owner'),
+    checked: t('proof.statusChecked', 'Checked, waiting for the owner'),
+    approved: t('proof.statusApproved', 'Approved'),
+    rejected: t('proof.statusRejected', 'Not approved'),
+    disputed: t('proof.statusDisputed', 'In dispute'),
+  };
+  return (
+    <div className="grid gap-8 lg:grid-cols-[1fr_360px]" data-testid="panel-submit-proof">
+      <section className="rounded-[1.4rem] border border-border bg-card p-6 sm:p-8">
+        <p className="font-mono text-[11px] uppercase tracking-[.18em] text-primary">{t('proof.eyebrow', 'Upload proof')}</p>
+        <h2 className="mt-2 text-2xl font-semibold tracking-[-.03em]">{t('proof.title', 'Show us your post')}</h2>
+        <p className="mt-2 text-sm leading-6 text-muted-foreground">{t('proof.intro', "Paste your post's link and upload a screenshot. The campaign owner reviews it, and your XP is added once it is approved.")}</p>
+        {step === 'done' && <p role="status" className="mt-5 rounded-xl bg-secondary/40 p-4 text-sm" data-testid="notice-proof-sent">{t('proof.sent', 'Sent. The campaign owner will review your proof.')}</p>}
+        {open.length === 0 && !campaigns.isLoading ? <p className="mt-6 text-sm text-muted-foreground">{t('proof.noCampaigns', 'No campaign is open for submissions right now.')}</p> : (
+          <form className="mt-6 space-y-5" onSubmit={(e) => void run(e)} data-testid="form-proof">
+            <label className="block text-sm font-medium">{t('creator.campaign')}
+              <select className={field} value={campaignId} onChange={(e) => setCampaignId(Number(e.target.value))}>
+                {open.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select></label>
+            <label className="block text-sm font-medium">{t('proof.link', 'Link to your post on X')}
+              <input className={field} value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://x.com/yourname/status/123456789" inputMode="url" required /></label>
+            <ScreenshotPicker label={t('proof.postShot', 'Screenshot of your post')} hint={t('proof.postHint', 'Show the whole post with its views and likes.')} file={post} onChange={setPost} testId="input-proof-post" />
+            <ScreenshotPicker label={t('proof.analyticsShot', 'Screenshot of post analytics (optional)')} hint={t('proof.analyticsHint', 'Open the post, tap View post analytics, and capture the numbers.')} file={analytics} onChange={setAnalytics} testId="input-proof-analytics" />
+            <Button type="submit" disabled={step === 'working'} data-testid="button-submit-proof">{step === 'working' ? t('proof.sending', 'Uploading…') : t('proof.send', 'Send proof')} <ArrowRight size={15} /></Button>
+            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          </form>
+        )}
+      </section>
+      <aside className="rounded-[1.4rem] border border-border bg-card p-6" aria-labelledby="my-proofs">
+        <h3 id="my-proofs" className="font-semibold">{t('proof.mine', 'Your submissions')}</h3>
+        {mine.data?.length === 0 && <p className="mt-3 text-sm text-muted-foreground">{t('proof.none', 'Nothing sent yet.')}</p>}
+        <ul className="mt-3 space-y-3">
+          {mine.data?.map((row) => (
+            <li key={row.id} className="text-sm">
+              <a className="block truncate underline" href={row.link} target="_blank" rel="noreferrer noopener">{row.link.replace('https://x.com/', '')}</a>
+              <span className="text-xs text-muted-foreground">{statusText[row.reviewStatus] ?? row.reviewStatus}{row.reviewStatus === 'approved' ? ` · ${row.xp} XP` : ''}</span>
+            </li>
+          ))}
+        </ul>
+      </aside>
+    </div>
+  );
+}

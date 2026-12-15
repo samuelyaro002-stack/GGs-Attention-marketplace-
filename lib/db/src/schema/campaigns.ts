@@ -91,10 +91,28 @@ export const submissionsTable = pgTable("submissions", {
   replies: integer("replies").notNull(),
   trust: doublePrecision("trust").notNull(),
   xp: integer("xp").notNull(),
+  // Proof-based submissions. Older demo-scored rows keep review_status "legacy".
+  creatorUserId: text("creator_user_id"),
+  reviewStatus: text("review_status").notNull().default("legacy"),
+  postId: text("post_id"),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
-});
+}, (table) => [
+  // One submission per X post per campaign (proof-based rows only).
+  uniqueIndex("submissions_campaign_post_uq")
+    .on(table.campaignId, table.postId)
+    .where(sql`${table.postId} IS NOT NULL`),
+]);
+
+export const submissionReviewStatusSchema = z.enum([
+  "legacy",
+  "submitted",
+  "checked",
+  "approved",
+  "rejected",
+  "disputed",
+]);
 
 export const insertSubmissionSchema = createInsertSchema(
   submissionsTable,

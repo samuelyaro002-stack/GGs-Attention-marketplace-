@@ -81,6 +81,7 @@ import DailyGPage from '@/pages/daily-g';
 import { PrivacyPage, TermsPage } from '@/pages/legal';
 import { BrandAbout, BrandHome } from '@/pages/brand-site';
 import JoinPage from '@/pages/join';
+import SubmitProof from '@/pages/submit-proof';
 import AdminProjectsPage from '@/pages/admin-projects';
 import { AccountControls, AccountPage, AccountRequired, AuthCacheInvalidator, GGAuthProvider, SignInPage, SignUpPage, UserPortal, basePath } from '@/components/auth';
 import {
@@ -808,6 +809,7 @@ function Creators() {
   const [walletError, setWalletError] = useState('');
   const [claimSyncMessage, setClaimSyncMessage] = useState('');
   const [claimPending, setClaimPending] = useState(false);
+  const [mode, setMode] = useState<'proof' | 'demo'>('proof');
   const form = useForm<z.input<typeof schema>, unknown, SubmissionFormValues>({ resolver: zodResolver(schema), defaultValues: { campaignId: campaigns.data?.[0]?.id ?? 0, handle: '', platform: 'X (Twitter)', link: '', accountAge: 'established', walletAddress: '' } });
   const firstCampaignId = campaigns.data?.[0]?.id ?? 0;
   useEffect(() => {
@@ -924,7 +926,12 @@ function Creators() {
   return (
     <div>
       <PageIntro eyebrow={t('creatorDetail.eyebrow')} title={<>{t('creatorDetail.titleFirst')}<br /><span className="text-primary">{t('creatorDetail.titleAccent')}</span></>} description={t('creator.description')} action={<div className="flex items-center gap-2 rounded-sm border border-secondary bg-secondary/20 px-4 py-3 text-xs font-medium">{t('creator.demo')}</div>} />
-      <div className="grid gap-10 lg:grid-cols-[1fr_390px]">
+      <div className="mb-6 flex gap-2" role="tablist" aria-label={t('proof.modes', 'How to submit')}>
+        <Button type="button" role="tab" aria-selected={mode === 'proof'} size="sm" variant={mode === 'proof' ? 'default' : 'outline'} onClick={() => setMode('proof')} data-testid="tab-proof">{t('proof.tabProof', 'Upload proof')}</Button>
+        <Button type="button" role="tab" aria-selected={mode === 'demo'} size="sm" variant={mode === 'demo' ? 'default' : 'outline'} onClick={() => setMode('demo')} data-testid="tab-demo">{t('proof.tabDemo', 'Demo scoring (testing)')}</Button>
+      </div>
+      {mode === 'proof' && <SubmitProof />}
+      <div className={mode === 'demo' ? 'grid gap-10 lg:grid-cols-[1fr_390px]' : 'hidden'}>
         <section className="rounded-sm border border-border bg-card p-6 sm:p-9">
           <div className="mb-8 flex items-center gap-3"><span className="grid size-9 place-items-center rounded-sm bg-primary text-primary-foreground"><Send size={16} /></span><div><p className="font-mono text-[10px] uppercase tracking-[.18em] text-muted-foreground">{t('creator.intake')}</p><h2 className="text-xl font-semibold tracking-[-.035em]">{t('creator.score')}</h2></div></div>
           {campaigns.isLoading && <SkeletonBlock className="h-10" />}

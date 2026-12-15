@@ -10,10 +10,11 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test:celo-price": "node --test src/celo-price.test.mjs",
     "test:rewards": "pnpm --filter @workspace/ggs-marketplace exec tsx --test ../api-server/src/reward-security.test.mjs ../api-server/src/reward-verification.local.test.mjs ../api-server/src/celo-reward-verification.test.mjs ../api-server/src/celo-payout.test.mjs",
-    "test:profiles": "pnpm --filter @workspace/ggs-marketplace exec tsx --test ../api-server/src/profiles.test.mjs ../api-server/src/profiles.db.test.mjs",
+    "test:profiles": "pnpm --filter @workspace/ggs-marketplace exec tsx --test ../api-server/src/profiles.test.mjs ../api-server/src/profiles.db.test.mjs ../api-server/src/proof-image.test.mjs ../api-server/src/proofs.db.test.mjs",
     "test:auth": "pnpm --filter @workspace/ggs-marketplace exec tsx --test ../api-server/src/privy-auth.test.mjs"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.700.0",
     "@workspace/api-zod": "workspace:*",
     "@workspace/celo-contract": "workspace:*",
     "@workspace/db": "workspace:*",
@@ -23,6 +24,7 @@
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.1",
     "helmet": "^8.3.0",
+    "image-size": "2.0.2",
     "jose": "^6.2.12",
     "pino": "^9.14.0",
     "pino-http": "^10.5.0",

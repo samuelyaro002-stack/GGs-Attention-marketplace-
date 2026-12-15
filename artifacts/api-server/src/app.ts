@@ -125,6 +125,13 @@ const submissionLimiter = rateLimit({
   legacyHeaders: false,
   handler: (_req, res) => res.status(429).json({ error: "Too many submissions" }),
 });
+const proofLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 10,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  handler: (_req, res) => res.status(429).json({ error: "Too many uploads. Wait a minute and try again." }),
+});
 const adminLimiter = rateLimit({
   windowMs: 60 * 1000,
   limit: 20,
@@ -138,6 +145,8 @@ app.use(
   "/api/campaigns/:campaignId/submissions",
   submissionLimiter,
 );
+app.use("/api/campaigns/:campaignId/proofs", proofLimiter);
+app.use("/api/campaigns/:campaignId/proof-submissions", submissionLimiter);
 app.use(
   "/api/campaigns/:campaignId/reward-pool",
   adminLimiter,

@@ -33,7 +33,7 @@ test("profiles, project approval and campaign ownership (real database)", { skip
   const { default: express } = await import("express");
   const { default: profilesRouter } = await import("./routes/profiles.ts");
   const { default: marketplaceRouter } = await import("./routes/marketplace.ts");
-  const { db, profilesTable, campaignsTable } = await import("@workspace/db");
+  const { pool, db, profilesTable, campaignsTable } = await import("@workspace/db");
   await db.delete(campaignsTable); await db.delete(profilesTable);
   const app = express(); app.use(express.json()); app.use("/api", profilesRouter); app.use("/api", marketplaceRouter);
   const server = await new Promise((r) => { const s = app.listen(0, () => r(s)); });
@@ -93,5 +93,5 @@ test("profiles, project approval and campaign ownership (real database)", { skip
   delete process.env.PRIVY_APP_SECRET;
   assert.equal((await call("POST", "/me/profiles/creator", "did:privy:creatora")).body.code, "privy_secret_missing");
   await db.delete(campaignsTable); await db.delete(profilesTable);
-  process.exit(0);
+  await pool.end();
 });

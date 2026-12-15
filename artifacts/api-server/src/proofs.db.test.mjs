@@ -1,0 +1,109 @@
+// Integration test against a real Postgres and a temporary storage folder. Skipped without DATABASE_URL.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import { makePng } from "./proof-image.test.mjs";
+
+const enabled = Boolean(process.env.DATABASE_URL);
+const realFetch = globalThis.fetch;
+
+test("proof upload, view and submission rules (real database)", { skip: !enabled }, async (t) => {
+  process.env.PRIVY_APP_ID = "testapp";
+  process.env.PRIVY_APP_SECRET = "testsecret";
+  process.env.PRIVY_ADMIN_USER_IDS = "did:privy:admin";
+  process.env.PROOF_STORAGE_DIR = `/tmp/ggproof-db-${process.pid}`;
+  const { publicKey, privateKey } = await generateKeyPair("ES256");
+  const jwk = { ...(await exportJWK(publicKey)), kid: "k1", alg: "ES256", use: "sig" };
+  const linked = {
+    "did:privy:creator": [{ type: "twitter_oauth", subject: "901", username: "Creator_One" }],
+    "did:privy:owner": [{ type: "twitter_oauth", subject: "902", username: "owner_x" }],
+  };
+  globalThis.fetch = async (url, init) => {
+    const u = String(url);
+    if (u.includes("auth.privy.io/api/v1/apps/testapp/jwks.json")) return Response.json({ keys: [jwk] });
+    if (u.startsWith("https://api.privy.io/v1/users/")) return Response.json({ linked_accounts: linked[decodeURIComponent(u.split("/users/")[1])] ?? [] });
+    return realFetch(url, init);
+  };
+  t.after(() => { globalThis.fetch = realFetch; });
+  const token = (sub) => new SignJWT({ sid: "s1" }).setProtectedHeader({ alg: "ES256", kid: "k1" })
+    .setSubject(sub).setIssuer("privy.io").setAudience("testapp").setIssuedAt().setExpirationTime("1h").sign(privateKey);
+
+  const { default: express } = await import("express");
+  const { default: profilesRouter } = await import("./routes/profiles.ts");
+  const { default: proofsRouter } = await import("./routes/proofs.ts");
+  const { default: marketplaceRouter } = await import("./routes/marketplace.ts");
+  const { pool, db, profilesTable, campaignsTable, submissionsTable, submissionProofsTable } = await import("@workspace/db");
+  const { eq } = await import("drizzle-orm");
+  for (const table of [submissionProofsTable, submissionsTable, campaignsTable, profilesTable]) await db.delete(table);
+  const app = express(); app.use(express.json()); app.use("/api", profilesRouter); app.use("/api", proofsRouter); app.use("/api", marketplaceRouter);
+  const server = await new Promise((r) => { const s = app.listen(0, () => r(s)); });
+  t.after(() => server.close());
+  const base = `http://127.0.0.1:${server.address().port}/api`;
+  const call = async (method, path, who, body, contentType = "application/json") => {
+    const isBuf = Buffer.isBuffer(body);
+    const res = await realFetch(base + path, { method, headers: { "content-type": contentType, ...(who ? { authorization: `Bearer ${await token(who)}` } : {}) }, body: body === undefined ? undefined : isBuf ? body : JSON.stringify(body) });
+    const type = res.headers.get("content-type") ?? "";
+    return { status: res.status, body: type.includes("json") ? await res.json() : Buffer.from(await res.arrayBuffer()), type };
+  };
+
+  // Owner is an approved project with a campaign.
+  await call("POST", "/me/profiles/project", "did:privy:owner", { displayName: "Acme", xHandle: "@acme", website: "acme.io" });
+  const [proj] = await db.select().from(profilesTable);
+  await call("POST", `/admin/projects/${proj.id}/decision`, "did:privy:admin", { decision: "approve" });
+  const made = await call("POST", "/campaigns", "did:privy:owner", { name: "Launch", brief: "b", cycle: "1 week", rewardAsset: "CELO", pool: 0, celoTargetAmount: "1" });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const campaignId = made.body.id;
+  const png = (shade, w = 400) => makePng(w, 300, shade);
+
+  // A creator needs a profile first; the launcher cannot upload to their own campaign.
+  const up = (who, buf, kind = "post", ct = "image/png") => call("POST", `/campaigns/${campaignId}/proofs?kind=${kind}`, who, buf, ct);
+  assert.equal((await up("did:privy:creator", png(1))).body.code, "creator_profile_required");
+  assert.equal((await call("POST", "/me/profiles/creator", "did:privy:creator")).status, 200);
+  await call("POST", "/me/profiles/creator", "did:privy:owner");
+  assert.equal((await up("did:privy:owner", png(1))).body.code, "own_campaign");
+  assert.equal((await call("POST", `/campaigns/${campaignId}/proofs?kind=post`, null, png(1), "image/png")).status, 401);
+
+  // Upload checks.
+  assert.equal((await up("did:privy:creator", png(1), "video")).status, 400);
+  assert.equal((await up("did:privy:creator", Buffer.from("not an image at all, really not one"), "post")).status, 400);
+  assert.equal((await up("did:privy:creator", Buffer.from("hi"), "post", "text/plain")).status, 415);
+  assert.equal((await up("did:privy:creator", Buffer.alloc(2.2 * 1024 * 1024, 7), "post")).status, 413);
+  const post = await up("did:privy:creator", png(1));
+  assert.equal(post.status, 201); assert.equal(post.body.width, 400);
+  assert.equal((await up("did:privy:creator", png(1))).body.code, "duplicate_image");
+  const analytics = await up("did:privy:creator", png(2), "analytics");
+  assert.equal(analytics.status, 201);
+
+  // Viewing: uploader and launcher only.
+  const own = await call("GET", `/proofs/${post.body.id}`, "did:privy:creator");
+  assert.equal(own.status, 200); assert.equal(own.type, "image/png"); assert.deepEqual(own.body, png(1));
+  assert.equal((await call("GET", `/proofs/${post.body.id}`, "did:privy:owner")).status, 200);
+  assert.equal((await call("GET", `/proofs/${post.body.id}`, "did:privy:stranger")).status, 404);
+  assert.equal((await call("GET", `/proofs/${post.body.id}`, "did:privy:admin")).status, 404);
+  assert.equal((await call("GET", `/proofs/${post.body.id}`)).status, 401);
+
+  // Submission rules.
+  const submit = (who, body) => call("POST", `/campaigns/${campaignId}/proof-submissions`, who, body);
+  const link = "https://x.com/Creator_One/status/1700000000001";
+  assert.equal((await submit("did:privy:creator", { link: "https://x.com/Creator_One", postProofId: post.body.id })).status, 400);
+  assert.equal((await submit("did:privy:creator", { link: "https://x.com/someone_else/status/1700000000001", postProofId: post.body.id })).body.code, "handle_mismatch");
+  assert.equal((await submit("did:privy:creator", { link, postProofId: analytics.body.id })).body.code, "proof_not_found");
+  assert.equal((await submit("did:privy:other", { link, postProofId: post.body.id })).body.code, "creator_profile_required");
+  const sent = await submit("did:privy:creator", { link: link.toLowerCase().replace("creator_one", "creator_one") + "?s=20", postProofId: post.body.id, analyticsProofId: analytics.body.id });
+  assert.equal(sent.status, 201, JSON.stringify(sent.body));
+  assert.equal(sent.body.reviewStatus, "submitted"); assert.equal(sent.body.xp, 0);
+  const [stored] = await db.select().from(submissionsTable).where(eq(submissionsTable.id, sent.body.id));
+  assert.equal(stored.creatorUserId, "did:privy:creator"); assert.equal(stored.postId, "1700000000001"); assert.equal(stored.walletAddress, null);
+  assert.equal((await db.select().from(submissionProofsTable).where(eq(submissionProofsTable.submissionId, sent.body.id))).length, 2);
+  // Same post again, with a fresh screenshot, is refused.
+  const again = await up("did:privy:creator", png(3));
+  assert.equal((await submit("did:privy:creator", { link, postProofId: again.body.id })).body.code, "duplicate_post");
+  assert.equal((await call("GET", "/me/proof-submissions", "did:privy:creator")).body.length, 1);
+  assert.equal((await call("GET", "/me/proof-submissions", "did:privy:owner")).body.length, 0);
+
+  // A closed campaign accepts no more proof.
+  await db.update(campaignsTable).set({ rewardStatus: "funded" }).where(eq(campaignsTable.id, campaignId));
+  assert.equal((await up("did:privy:creator", png(4))).status, 409);
+  for (const table of [submissionProofsTable, submissionsTable, campaignsTable, profilesTable]) await db.delete(table);
+  await pool.end();
+});
