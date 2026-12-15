@@ -10,6 +10,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test:celo-price": "node --test src/celo-price.test.mjs",
     "test:rewards": "pnpm --filter @workspace/ggs-marketplace exec tsx --test ../api-server/src/reward-security.test.mjs ../api-server/src/reward-verification.local.test.mjs ../api-server/src/celo-reward-verification.test.mjs ../api-server/src/celo-payout.test.mjs",
+    "test:profiles": "pnpm --filter @workspace/ggs-marketplace exec tsx --test ../api-server/src/profiles.test.mjs ../api-server/src/profiles.db.test.mjs",
     "test:auth": "pnpm --filter @workspace/ggs-marketplace exec tsx --test ../api-server/src/privy-auth.test.mjs"
   },
   "dependencies": {

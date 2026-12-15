@@ -1,10 +1,12 @@
 import { hydrateCeloBalances } from "../celo-payout";
+import { canLaunchCampaign } from "../profiles";
 import { selectedCeloChainId } from "../celo-reward-verification";
 import { Router, type IRouter } from "express";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "@workspace/db";
 import {
   campaignsTable,
+  profilesTable,
   type Campaign,
   type Submission,
   submissionsTable,
@@ -64,6 +66,7 @@ import {
   isValidHttpLinkForPlatform,
   isValidNonzeroWalletAddress,
   normalizeNonzeroWalletAddress,
+  isAdminUser,
   requireAdmin,
   requireAuth,
 } from "../middlewares/security";
@@ -441,6 +444,21 @@ router.get("/campaigns", async (_req, res): Promise<void> => {
 });
 
 router.post("/campaigns", async (req, res): Promise<void> => {
+  const ownerUserId = (req as typeof req & { userId: string }).userId;
+  const [projectProfile] = await db
+    .select({ status: profilesTable.status })
+    .from(profilesTable)
+    .where(and(eq(profilesTable.privyUserId, ownerUserId), eq(profilesTable.kind, "project")))
+    .limit(1);
+  if (!canLaunchCampaign(isAdminUser(ownerUserId), projectProfile)) {
+    res.status(403).json({
+      error: projectProfile
+        ? "Your project profile is waiting for approval. You can launch once it is approved."
+        : "Create a project profile to launch a campaign.",
+      code: projectProfile ? "project_not_approved" : "project_profile_required",
+    });
+    return;
+  }
   const parsed = CreateCampaignBody.safeParse(cleanObject(req.body));
   if (!parsed.success) {
     res.status(400).json({ error: "Invalid campaign input" });
@@ -504,6 +522,7 @@ router.post("/campaigns", async (req, res): Promise<void> => {
       cycle: parsed.data.cycle,
       rewardAsset: "CELO",
       chainId: selectedCeloChainId(),
+      ownerUserId,
       requireIdentity: false,
     })
     .returning();

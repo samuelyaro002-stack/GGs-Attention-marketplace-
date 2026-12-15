@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboa
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { ArrowLeft, ArrowRight, Info, RotateCw } from 'lucide-react';
 import { Link, useLocation } from 'wouter';
+import { apiCode, apiMessage, canLaunch, useMyProfiles } from '@/lib/profiles';
 import { useQueryClient } from '@tanstack/react-query';
 import { formatEther, parseEther } from 'viem';
 import { useTranslation } from 'react-i18next';
@@ -62,7 +63,9 @@ const celoNetworkMessages = {
 export default function CampaignLaunch() {
   const { t } = useTranslation();
   const [, navigate] = useLocation();
-  const { isSignedIn, isLoaded } = useGGAuth();
+  const { isSignedIn, isLoaded, user } = useGGAuth();
+  const profiles = useMyProfiles(user?.id);
+  const launchBlocked = isSignedIn && !canLaunch(profiles.data);
   const reduced = useReducedMotion();
   const client = useQueryClient();
   const createCampaign = useCreateCampaign();
@@ -241,8 +244,9 @@ export default function CampaignLaunch() {
       void client.invalidateQueries({ queryKey: getListCampaignsQueryKey() });
       void client.invalidateQueries({ queryKey: getGetMarketplaceSummaryQueryKey() });
       navigate(`/projects?campaign=${campaign.id}`);
-    } catch {
-      setError(t('launchFlow.launchFailed'));
+    } catch (launchError) {
+      const code = apiCode(launchError);
+      setError(code === 'project_not_approved' || code === 'project_profile_required' ? apiMessage(launchError, t('launchFlow.launchFailed')) : t('launchFlow.launchFailed'));
     }
   };
 
@@ -278,6 +282,7 @@ export default function CampaignLaunch() {
           }
         }} onKeyDown={onStepKey} className="launch-step-content" aria-live="polite">
           <p className="launch-step-label">{t(`launchFlow.step${step + 1}Label`)}</p>
+          {launchBlocked && <div className="mb-5 rounded-[1.2rem] border border-border bg-secondary/30 p-4 text-sm" role="status" data-testid="notice-project-required">{profiles.data?.project ? t('profiles.launchPending', 'Your project profile is waiting for approval. You can launch as soon as it is approved.') : t('profiles.launchNeedsProfile', 'Create a project profile first. Only approved projects can launch campaigns.')} <Link href="/join" className="font-medium underline">{t('profiles.openProfile', 'Open my profile')}</Link></div>}
           <h1 ref={stepHeading} id="launch-heading" tabIndex={-1} className="launch-title">{t(`launchFlow.step${step + 1}Title`)}</h1>
           {step === 0 && <div className="mt-8"><label className="launch-label" htmlFor="launch-name">{t('launchFlow.namePrompt')}</label><Input ref={node => { mainField.current = node; }} id="launch-name" autoComplete="off" maxLength={80} value={draft.name} onChange={event => update({ name: event.target.value })} placeholder={t('launchFlow.namePlaceholder')} className="launch-input" data-testid="input-launch-name" /><p className="mt-2 text-xs text-muted-foreground">{t('launchFlow.required')}</p></div>}
           {step === 1 && <div className="mt-8"><label className="launch-label" htmlFor="launch-brief">{t('launchFlow.briefPrompt')}</label><Textarea ref={node => { mainField.current = node; }} id="launch-brief" maxLength={400} rows={6} value={draft.brief} onChange={event => update({ brief: event.target.value })} placeholder={t('launchFlow.briefPlaceholder')} className="launch-input min-h-40 resize-y" data-testid="input-launch-brief" /><p className="mt-2 text-xs text-muted-foreground">{t('launchFlow.optional')} · {draft.brief.length}/400</p></div>}
@@ -318,7 +323,7 @@ export default function CampaignLaunch() {
         {step > 0 ? <Button type="button" variant="outline" onClick={() => move(step - 1)} data-testid="button-launch-previous"><ArrowLeft size={16} /> {t('launchFlow.previous')}</Button> : <Link href="/projects" className="launch-back-link"><ArrowLeft size={16} /> {t('launchFlow.backToCampaigns')}</Link>}
         {step < 4
           ? <Button type="button" onClick={next} disabled={(step === 0 && draft.name.trim().length < 2) || (step === 2 && !amountReady)} data-testid="button-launch-next">{t('launchFlow.next')} <ArrowRight size={16} /></Button>
-          : <Button type="button" onClick={() => void launch()} disabled={createCampaign.isPending || (!draft.direct && (!quote || quoteQuery.isError || quoteSeconds <= 0))} data-testid="button-launch-submit">{createCampaign.isPending ? t('launchFlow.launching') : isSignedIn ? t('forms.launch') : t('launchFlow.signInToLaunch')} <ArrowRight size={16} /></Button>}
+          : <Button type="button" onClick={() => void launch()} disabled={launchBlocked || createCampaign.isPending || (!draft.direct && (!quote || quoteQuery.isError || quoteSeconds <= 0))} data-testid="button-launch-submit">{createCampaign.isPending ? t('launchFlow.launching') : isSignedIn ? t('forms.launch') : t('launchFlow.signInToLaunch')} <ArrowRight size={16} /></Button>}
       </div>
       {step === 4 && !isSignedIn && <p className="mt-4 text-center text-xs text-muted-foreground">{t('launchFlow.signInReason')}</p>}
     </section>

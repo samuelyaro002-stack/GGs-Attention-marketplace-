@@ -26,6 +26,8 @@ export const campaignsTable = pgTable("campaigns", {
   contractAddress: text("contract_address"),
   projectWallet: text("project_wallet"),
   onchainCampaignId: integer("onchain_campaign_id"),
+  // Privy user id of the person who launched the campaign. Only this person reviews its proof.
+  ownerUserId: text("owner_user_id"),
   requireIdentity: boolean("require_identity").notNull().default(true),
   ethFundedRaw: text("eth_funded_raw").notNull().default("0"),
   gdPoolRaw: text("gd_pool_raw").notNull().default("0"),

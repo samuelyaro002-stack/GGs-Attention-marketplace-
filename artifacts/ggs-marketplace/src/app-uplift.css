@@ -25,3 +25,8 @@ main p.font-mono.text-primary { color: hsl(14 85% 38%); }
 .gg-cursor, .gg-cursor a, .gg-cursor button, .gg-cursor [role="button"], .gg-cursor summary, .gg-cursor label, .gg-cursor select { cursor: none; }
 .gg-cursor.gg-cursor-typing, .gg-cursor.gg-cursor-typing * { cursor: auto; }
 .gg-cursor input, .gg-cursor textarea { cursor: text; }
+
+/* Join page */
+.join-card .join-mascot { position: absolute; right: -8px; top: -8px; width: 96px; height: 96px; object-fit: cover; border-radius: 0 1.4rem 0 1.4rem; opacity: .95; }
+.join-card h2, .join-card > p:first-of-type { padding-right: 88px; }
+@media (max-width: 640px) { .join-card .join-mascot { width: 72px; height: 72px; } .join-card h2, .join-card > p:first-of-type { padding-right: 64px; } }

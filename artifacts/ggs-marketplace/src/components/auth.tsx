@@ -50,8 +50,8 @@ export function GGAuthProvider({ children }: { children: ReactNode }) {
   return (
     <PrivyProvider appId={appId} config={{
       // The Google button below opts into Google only after Privy enables it.
-      // Keep the general modal email-only so it never offers a disabled method.
-      loginMethods: ['email'],
+      // X is enabled in the Privy dashboard for creators (sign in or link). Keep the list explicit.
+      loginMethods: ['email', 'twitter'],
        appearance: { theme: resolvedTheme === 'dark' ? 'dark' : 'light', accentColor: '#ff8259', logo: `${window.location.origin}${basePath}/logo.svg` },
       // Sign-in must not replace existing payout or GoodDollar browser wallets.
       embeddedWallets: { ethereum: { createOnLogin: 'off' }, solana: { createOnLogin: 'off' } },
@@ -186,6 +186,11 @@ export function AccountPage() {
          {account.isError && <div className="mt-3 text-sm text-destructive" role="alert">{t('auth.verifyError')} <button className="underline" onClick={() => void account.refetch()}>{t('auth.retryVerify')}</button></div>}
          {account.data && !account.isError && <><code className="mt-4 block select-all break-all font-mono text-sm" data-testid="text-privy-user-id">{account.data.id}</code><Button size="sm" variant="outline" className="mt-3" onClick={() => void copyId()} data-testid="button-copy-privy-id"><Copy size={14} />{copied ? t('auth.copied') : t('auth.copy')}</Button><p className="mt-3 text-xs text-muted-foreground" data-testid="status-admin-access">{account.data.isAdmin ? t('auth.adminYes') : t('auth.adminNo')}</p></>}
         {copyError && <p className="mt-2 text-xs text-destructive">{copyError}</p>}
+      </section>
+      <section className="mt-5 rounded-sm border border-border bg-card p-5" data-testid="panel-profiles">
+        <h2 className="font-semibold">{t('profiles.accountTitle', 'Your profiles')}</h2>
+        <p className="mt-2 text-sm text-muted-foreground">{t('profiles.accountBody', 'Set up a creator profile to submit proof, a project profile to launch campaigns, or both.')}</p>
+        <Button asChild size="sm" variant="outline" className="mt-4"><Link href="/join">{t('profiles.openProfile', 'Open my profile')} <ArrowRight size={14} /></Link></Button>
       </section>
     </div>
   );

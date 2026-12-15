@@ -19,6 +19,7 @@ Set these on the host as secrets. `.env.example` lists every name.
 | `DATABASE_URL` | Postgres connection string from your host |
 | `SESSION_SECRET` | New random string, `openssl rand -hex 32` |
 | `PRIVY_APP_ID` | `cmuy2gr1500570dl5gzd38b44` |
+| `PRIVY_APP_SECRET` | Privy dashboard, App settings, Basic tab. Secret. Needed for creator sign-up (confirms the linked X account). Set it in Render only. |
 | `PRIVY_ADMIN_USER_IDS` | `did:privy:cmuy3rkr102130cl6zr8nvo6x` (add more, comma separated) |
 | `FRONTEND_ORIGINS` | `https://ggattention.app` (add `https://www.ggattention.app` if used) |
 | `TRUST_PROXY_HOPS` | `1` |

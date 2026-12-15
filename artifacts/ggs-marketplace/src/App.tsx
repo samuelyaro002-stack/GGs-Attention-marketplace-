@@ -80,6 +80,8 @@ import NotFound from '@/pages/not-found';
 import DailyGPage from '@/pages/daily-g';
 import { PrivacyPage, TermsPage } from '@/pages/legal';
 import { BrandAbout, BrandHome } from '@/pages/brand-site';
+import JoinPage from '@/pages/join';
+import AdminProjectsPage from '@/pages/admin-projects';
 import { AccountControls, AccountPage, AccountRequired, AuthCacheInvalidator, GGAuthProvider, SignInPage, SignUpPage, UserPortal, basePath } from '@/components/auth';
 import {
   CLAIM_WINDOW_SECONDS,
@@ -1020,6 +1022,8 @@ function Router() {
             <Route path="/user-portal" component={UserPortal} />
             <Route path="/account" component={AccountPage} />
             <Route path="/projects" component={Projects} />
+            <Route path="/join" component={JoinPage} />
+            <Route path="/admin/projects" component={AdminProjectsPage} />
             <Route path="/admin/payouts" component={CeloAdminDashboard} />
             <Route path="/creators"><AccountRequired><Creators /></AccountRequired></Route>
             <Route path="/leaderboard" component={Leaderboard} />
