@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import zlib from "node:zlib";
 import { inspectImage, parseXPostLink } from "./proof-image.ts";
-import { createProofStorage } from "./proof-storage.ts";
+import { createProofStorage, normalizeEndpoint } from "./proof-storage.ts";
 
 export function makePng(width, height, shade = 0) {
   const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
@@ -45,4 +45,15 @@ test("local storage is refused in production and keys cannot escape the folder",
   assert.equal(await storage.get("proofs/1/missing.png"), null);
   assert.equal(await storage.get("../../etc/passwd"), null);
   await assert.rejects(storage.put("../escape.png", Buffer.from("x"), "image/png"));
+});
+
+test("storage endpoint accepts the address with or without https", () => {
+  assert.equal(normalizeEndpoint("s3.us-west-004.backblazeb2.com"), "https://s3.us-west-004.backblazeb2.com");
+  assert.equal(normalizeEndpoint(" https://s3.us-west-004.backblazeb2.com/ "), "https://s3.us-west-004.backblazeb2.com");
+  assert.equal(normalizeEndpoint(""), null);
+  assert.equal(normalizeEndpoint(undefined), null);
+  assert.equal(normalizeEndpoint("nonsense"), null);
+  const storage = createProofStorage({ PROOF_S3_ENDPOINT: "s3.us-west-004.backblazeb2.com", PROOF_S3_BUCKET: "b", PROOF_S3_KEY_ID: "k", PROOF_S3_SECRET: "s" });
+  assert.ok(storage);
+  assert.equal(createProofStorage({ PROOF_S3_ENDPOINT: "s3.us-west-004.backblazeb2.com", PROOF_S3_BUCKET: "b", PROOF_S3_KEY_ID: "k" }), null);
 });

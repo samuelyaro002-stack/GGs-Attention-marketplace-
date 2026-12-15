@@ -14,15 +14,33 @@ export function newProofKey(campaignId: number, extension: string): string {
   return `proofs/${campaignId}/${randomUUID()}.${extension}`;
 }
 
+/** Accepts "s3.us-west-004.backblazeb2.com" or the full https address, and returns the https address. */
+export function normalizeEndpoint(value: string | undefined): string | null {
+  const raw = value?.trim().replace(/\/+$/, "");
+  if (!raw) return null;
+  const withScheme = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+  try {
+    const url = new URL(withScheme);
+    return url.hostname.includes(".") ? url.origin : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Backblaze endpoints look like s3.<region>.backblazeb2.com, so the region can be read from them. */
+function regionFromEndpoint(endpoint: string): string | null {
+  return new URL(endpoint).hostname.match(/^s3\.([a-z0-9-]+)\.backblazeb2\.com$/)?.[1] ?? null;
+}
+
 function s3Storage(env: NodeJS.ProcessEnv): ProofStorage | null {
-  const endpoint = env.PROOF_S3_ENDPOINT;
-  const bucket = env.PROOF_S3_BUCKET;
-  const accessKeyId = env.PROOF_S3_KEY_ID;
-  const secretAccessKey = env.PROOF_S3_SECRET;
+  const bucket = env.PROOF_S3_BUCKET?.trim();
+  const accessKeyId = env.PROOF_S3_KEY_ID?.trim();
+  const secretAccessKey = env.PROOF_S3_SECRET?.trim();
+  const endpoint = normalizeEndpoint(env.PROOF_S3_ENDPOINT);
   if (!endpoint || !bucket || !accessKeyId || !secretAccessKey) return null;
   const client = new S3Client({
     endpoint,
-    region: env.PROOF_S3_REGION || "auto",
+    region: env.PROOF_S3_REGION?.trim() || regionFromEndpoint(endpoint) || "auto",
     credentials: { accessKeyId, secretAccessKey },
     forcePathStyle: true,
   });
