@@ -33,7 +33,10 @@
 .preference-control .theme-control { border: 0; padding: 0; min-block-size: 32px; max-inline-size: 90px; }
 .locale-select-overlay { position: absolute; inset: 0; inline-size: 100%; opacity: 0; cursor: pointer; }
 .locale-select-overlay option { background: hsl(var(--card)); color: hsl(var(--foreground)); }
-.preference-control:focus-within { outline: 2px solid hsl(var(--ring)); outline-offset: 3px; }
+.preference-control:focus-within { outline: none; }
+.preference-control select:focus-visible { outline: none; }
+/* Show focus on these two controls only after a keyboard press, never after a tap or click. */
+html[data-input='keyboard'] .preference-control:focus-within { border-color: hsl(var(--ring)); box-shadow: 0 0 0 3px hsl(var(--ring) / .28); }
 .preference-control, .preference-control .theme-control { transition: background-color 200ms, color 200ms, border-color 200ms; }
 button, a, select { touch-action: manipulation; }
 button, a.button, [role='button'] {
