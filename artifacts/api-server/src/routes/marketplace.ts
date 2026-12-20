@@ -2,7 +2,9 @@ import { hydrateCeloBalances } from "../celo-payout";
 import { canLaunchCampaign } from "../profiles";
 import { selectedCeloChainId } from "../celo-reward-verification";
 import { Router, type IRouter } from "express";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, or, sql } from "drizzle-orm";
+import { demoSubmissionsAllowed } from "../demo-gate";
+import { parseXPostLink } from "../proof-image";
 import { db } from "@workspace/db";
 import {
   campaignsTable,
@@ -633,6 +635,11 @@ router.post(
       res.status(400).json({ error: "A valid non-zero wallet address is required" });
       return;
     }
+    // Demo scoring invents its numbers, so only admins (or an explicit switch) may use it.
+    if (!demoSubmissionsAllowed((req as typeof req & { userId?: string }).userId)) {
+      res.status(403).json({ error: "Demo scoring is switched off. Use Upload proof to submit your post.", code: "demo_disabled" });
+      return;
+    }
 
     await ensureSeeded();
     const campaign = await getCampaignById(params.data.campaignId);
@@ -673,13 +680,16 @@ router.post(
       await tx.execute(
         sql`select pg_advisory_xact_lock(hashtextextended(${`${campaign.id}:${parsed.data.link}`}, 0))`,
       );
+      const demoPostId = parseXPostLink(parsed.data.link)?.postId ?? null;
       const [duplicate] = await tx
         .select({ id: submissionsTable.id })
         .from(submissionsTable)
         .where(
           and(
             eq(submissionsTable.campaignId, campaign.id),
-            eq(submissionsTable.link, parsed.data.link),
+            demoPostId
+              ? or(eq(submissionsTable.link, parsed.data.link), eq(submissionsTable.postId, demoPostId))
+              : eq(submissionsTable.link, parsed.data.link),
           ),
         )
         .limit(1);
@@ -693,6 +703,7 @@ router.post(
           platform: parsed.data.platform,
           link: parsed.data.link,
           walletAddress,
+          postId: demoPostId,
           accountAge: parsed.data.accountAge,
           ...engagement,
           trust,

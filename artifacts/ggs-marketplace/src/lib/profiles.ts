@@ -11,7 +11,7 @@ export type ProfileView = {
   reviewNote: string | null;
   createdAt: string;
 };
-export type MyProfiles = { creator: ProfileView | null; project: ProfileView | null; isAdmin: boolean };
+export type MyProfiles = { creator: ProfileView | null; project: ProfileView | null; isAdmin: boolean; demoScoring?: boolean };
 export type ProjectForm = { displayName: string; xHandle: string; website: string };
 
 const key = (userId?: string) => ['gg', 'profiles', userId ?? 'anon'] as const;

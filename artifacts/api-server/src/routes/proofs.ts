@@ -6,6 +6,7 @@ import { logger } from "../lib/logger";
 import { cleanObject, requireAuth } from "../middlewares/security";
 import { inspectImage, MAX_PROOF_BYTES, parseXPostLink } from "../proof-image";
 import { createProofStorage, newProofKey, type ProofStorage } from "../proof-storage";
+import { normalizeNonzeroWalletAddress } from "../reward-eligibility";
 import { proofSubmissionsAreOpen } from "../reward-lifecycle";
 
 const MAX_PROOFS_PER_USER_PER_CAMPAIGN = 8;
@@ -40,7 +41,7 @@ async function loadContext(userId: string, campaignId: number): Promise<Context>
   if (campaign.ownerUserId && campaign.ownerUserId === userId) {
     return { failure: { status: 403, body: { error: "You launched this campaign, so you cannot submit proof to it.", code: "own_campaign" } } };
   }
-  if (!proofSubmissionsAreOpen(campaign.rewardStatus)) {
+  if (!proofSubmissionsAreOpen(campaign.rewardStatus) || (campaign.claimDeadline && campaign.claimDeadline.getTime() < Date.now())) {
     return { failure: { status: 409, body: { error: "Submissions are closed for this campaign." } } };
   }
   return { campaign, creator };
@@ -166,7 +167,7 @@ export function createProofsRouter(
   /** Submit a post with its screenshots. Scoring and review happen later; XP stays 0 until approved. */
   router.post("/campaigns/:campaignId/proof-submissions", authenticate, async (req, res): Promise<void> => {
     const campaignId = idParam(req.params.campaignId);
-    const body = cleanObject(req.body) as { link?: unknown; postProofId?: unknown; analyticsProofId?: unknown };
+    const body = cleanObject(req.body) as { link?: unknown; postProofId?: unknown; analyticsProofId?: unknown; walletAddress?: unknown };
     const postProofId = idParam(body?.postProofId);
     const analyticsProofId = body?.analyticsProofId == null ? null : idParam(body.analyticsProofId);
     if (!campaignId || !postProofId || (body?.analyticsProofId != null && !analyticsProofId)) {
@@ -176,6 +177,11 @@ export function createProofsRouter(
     const link = parseXPostLink(body?.link);
     if (!link) {
       res.status(400).json({ error: "Paste the link to your post, like https://x.com/yourname/status/123456789." });
+      return;
+    }
+    const walletAddress = normalizeNonzeroWalletAddress(typeof body?.walletAddress === "string" ? body.walletAddress : "");
+    if (!walletAddress) {
+      res.status(400).json({ error: "Add the wallet address where you want to be paid. It starts with 0x.", code: "wallet_required" });
       return;
     }
     const userId = userIdOf(req);
@@ -204,11 +210,16 @@ export function createProofsRouter(
         .where(and(eq(submissionsTable.campaignId, campaignId), eq(submissionsTable.postId, link.postId)))
         .limit(1);
       if (existing) return { error: "duplicate_post" } as const;
+      const demoRows = await tx
+        .select({ link: submissionsTable.link })
+        .from(submissionsTable)
+        .where(and(eq(submissionsTable.campaignId, campaignId), isNull(submissionsTable.postId)));
+      if (demoRows.some((row) => parseXPostLink(row.link)?.postId === link.postId)) return { error: "duplicate_post" } as const;
       const [saved] = await tx
         .insert(submissionsTable)
         .values({
           campaignId, handle: context.creator.xHandle!, platform: "X (Twitter)", link: link.canonical,
-          walletAddress: null, accountAge: "established", likes: 0, reposts: 0, replies: 0, trust: 1, xp: 0,
+          walletAddress, accountAge: "established", likes: 0, reposts: 0, replies: 0, trust: 1, xp: 0,
           creatorUserId: userId, reviewStatus: "submitted", postId: link.postId,
         })
         .returning();
@@ -221,19 +232,19 @@ export function createProofsRouter(
     });
     if ("error" in result) {
       res.status(result.error === "proof_not_found" ? 400 : 409).json({
-        error: result.error === "proof_not_found" ? "Upload your screenshot again and retry." : "This post has already been submitted to this campaign.",
+        error: result.error === "proof_not_found" ? "Upload your screenshot again and retry." : "This post has already been sent to this campaign. Check Your submissions.",
         code: result.error,
       });
       return;
     }
     const s = result.saved;
-    res.status(201).json({ id: s.id, campaignId: s.campaignId, link: s.link, handle: s.handle, reviewStatus: s.reviewStatus, xp: s.xp, createdAt: s.createdAt });
+    res.status(201).json({ id: s.id, campaignId: s.campaignId, link: s.link, handle: s.handle, walletAddress: s.walletAddress, reviewStatus: s.reviewStatus, xp: s.xp, createdAt: s.createdAt });
   });
 
   /** The signed-in creator's own proof submissions, newest first. */
   router.get("/me/proof-submissions", authenticate, async (req, res): Promise<void> => {
     const rows = await db
-      .select({ id: submissionsTable.id, campaignId: submissionsTable.campaignId, link: submissionsTable.link, reviewStatus: submissionsTable.reviewStatus, xp: submissionsTable.xp, createdAt: submissionsTable.createdAt })
+      .select({ id: submissionsTable.id, campaignId: submissionsTable.campaignId, link: submissionsTable.link, walletAddress: submissionsTable.walletAddress, reviewStatus: submissionsTable.reviewStatus, xp: submissionsTable.xp, createdAt: submissionsTable.createdAt })
       .from(submissionsTable)
       .where(eq(submissionsTable.creatorUserId, userIdOf(req)))
       .orderBy(desc(submissionsTable.createdAt))

@@ -74,6 +74,11 @@ export async function hydrateCeloBalances(campaign: Campaign) {
     celoDistributedRaw: state[4].toString(), celoRemainingRaw: (state[3] - state[4]).toString() };
 }
 
+/** Proof submissions are paid only once approved. Older demo rows were always payable. */
+export function payableSubmissions<T extends { reviewStatus?: string | null }>(submissions: T[]): T[] {
+  return submissions.filter((row) => !row.reviewStatus || row.reviewStatus === "legacy" || row.reviewStatus === "approved");
+}
+
 export function xpAllocations(pool: bigint, submissions: Submission[]) {
   check(submissions.length > 0, "Add creator submissions before distribution");
   const grouped = new Map<string, { walletAddress: Address; xp: number; handle: string }>();
@@ -101,7 +106,8 @@ export function xpAllocations(pool: bigint, submissions: Submission[]) {
   return { totalXp, payouts };
 }
 
-export async function payoutPreview(campaign: Campaign, submissions: Submission[]) {
+export async function payoutPreview(campaign: Campaign, allSubmissions: Submission[]) {
+  const submissions = payableSubmissions(allSubmissions);
   type CreatorRow = { id: number; handle: string; walletAddress: string; xp: number; payoutRaw: string; paid: boolean };
   const base = {
     id: campaign.id, name: campaign.name, rewardStatus: campaign.rewardStatus,
@@ -243,7 +249,8 @@ export async function verifyCeloFundingV3(txHash: string, campaignId: number) {
     fundingTxHash: txHash, rewardStatus: "funded" };
 }
 
-export async function verifyCeloPayout(campaign: Campaign, submissions: Submission[], txHash: string) {
+export async function verifyCeloPayout(campaign: Campaign, allSubmissions: Submission[], txHash: string) {
+  const submissions = payableSubmissions(allSubmissions);
   check(/^0x[a-f0-9]{64}$/i.test(txHash), "Invalid payout hash", 400);
   const { client, address, id, state, config } = await readCeloState(campaign);
   const [receipt, tx] = await Promise.all([

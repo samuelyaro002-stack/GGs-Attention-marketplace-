@@ -6,6 +6,7 @@ import { useListCampaigns } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { useGGAuth } from '@/components/auth';
 import { apiMessage, useMyProfiles } from '@/lib/profiles';
+import { connectWallet } from '@/lib/reward-pool';
 import { compressScreenshot, useMyProofSubmissions, useSubmitProof, useUploadProof } from '@/lib/proofs';
 
 const field = 'mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm';
@@ -38,14 +39,31 @@ export default function SubmitProof() {
   const mine = useMyProofSubmissions(user?.id);
   const upload = useUploadProof();
   const submit = useSubmitProof(user?.id);
-  const open = useMemo(() => (campaigns.data ?? []).filter((c) => c.rewardStatus === 'draft'), [campaigns.data]);
+  const open = useMemo(() => (campaigns.data ?? []).filter((c) => c.rewardStatus === 'draft' || c.rewardStatus === 'funded'), [campaigns.data]);
+  const campaignName = useMemo(() => new Map((campaigns.data ?? []).map((c) => [c.id, c.name])), [campaigns.data]);
   const [campaignId, setCampaignId] = useState(0);
   const [link, setLink] = useState('');
   const [post, setPost] = useState<File | null>(null);
   const [analytics, setAnalytics] = useState<File | null>(null);
+  const [wallet, setWallet] = useState('');
+  const [walletTouched, setWalletTouched] = useState(false);
+  const [connecting, setConnecting] = useState(false);
   const [step, setStep] = useState<'idle' | 'working' | 'done'>('idle');
   const [error, setError] = useState('');
   useEffect(() => { if (!campaignId && open[0]) setCampaignId(open[0].id); }, [open, campaignId]);
+  // Reuse the wallet from the creator's most recent submission, unless they have typed their own.
+  useEffect(() => {
+    if (walletTouched || wallet) return;
+    const last = mine.data?.find((row) => row.walletAddress);
+    if (last?.walletAddress) setWallet(last.walletAddress);
+  }, [mine.data, wallet, walletTouched]);
+  const walletValid = /^0x[a-fA-F0-9]{40}$/.test(wallet.trim());
+  const useConnectedWallet = async () => {
+    setError(''); setConnecting(true);
+    try { const { address } = await connectWallet(); setWallet(address); setWalletTouched(true); }
+    catch (e) { setError(e instanceof Error ? e.message : t('creatorDetail.couldNotConnect')); }
+    finally { setConnecting(false); }
+  };
 
   if (!isLoaded) return <p role="status">{t('auth.accountLoading')}</p>;
   if (!isSignedIn) {
@@ -60,12 +78,13 @@ export default function SubmitProof() {
     setError('');
     if (!campaignId) { setError(t('proof.pickCampaign', 'Choose a campaign.')); return; }
     if (!post) { setError(t('proof.needPost', 'Add a screenshot of your post.')); return; }
+    if (!walletValid) { setError(t('proof.needWallet', 'Add the wallet address where you want to be paid. It starts with 0x and has 42 characters.')); return; }
     setStep('working');
     try {
       const postImage = await compressScreenshot(post);
       const postProof = await upload.mutateAsync({ campaignId, kind: 'post', image: postImage });
       const analyticsProof = analytics ? await upload.mutateAsync({ campaignId, kind: 'analytics', image: await compressScreenshot(analytics) }) : null;
-      await submit.mutateAsync({ campaignId, link: link.trim(), postProofId: postProof.id, analyticsProofId: analyticsProof?.id });
+      await submit.mutateAsync({ campaignId, link: link.trim(), walletAddress: wallet.trim(), postProofId: postProof.id, analyticsProofId: analyticsProof?.id });
       setStep('done'); setPost(null); setAnalytics(null); setLink('');
     } catch (e) {
       setStep('idle');
@@ -94,6 +113,15 @@ export default function SubmitProof() {
               </select></label>
             <label className="block text-sm font-medium">{t('proof.link', 'Link to your post on X')}
               <input className={field} value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://x.com/yourname/status/123456789" inputMode="url" required /></label>
+            <div>
+              <label className="block text-sm font-medium" htmlFor="proof-wallet">{t('proof.wallet', 'Your payout wallet')}</label>
+              <p className="mt-0.5 text-xs text-muted-foreground">{t('proof.walletHint', 'Rewards are paid in CELO to this address on the Celo network. Double-check it, because a payment to a wrong address cannot be undone.')}</p>
+              <div className="mt-1 flex gap-2">
+                <input id="proof-wallet" className={`${field} mt-0 font-mono`} value={wallet} onChange={(e) => { setWallet(e.target.value); setWalletTouched(true); }} placeholder="0x…" spellCheck={false} autoComplete="off" required data-testid="input-proof-wallet" />
+                <Button type="button" variant="outline" size="sm" className="shrink-0 self-stretch" disabled={connecting} onClick={() => void useConnectedWallet()} data-testid="button-proof-connect-wallet">{connecting ? t('proof.connecting', 'Connecting…') : t('proof.useWallet', 'Use my wallet')}</Button>
+              </div>
+              {wallet && !walletValid && <p className="mt-1 text-xs text-destructive">{t('proof.walletInvalid', 'That does not look like a wallet address yet.')}</p>}
+            </div>
             <ScreenshotPicker label={t('proof.postShot', 'Screenshot of your post')} hint={t('proof.postHint', 'Show the whole post with its views and likes.')} file={post} onChange={setPost} testId="input-proof-post" />
             <ScreenshotPicker label={t('proof.analyticsShot', 'Screenshot of post analytics (optional)')} hint={t('proof.analyticsHint', 'Open the post, tap View post analytics, and capture the numbers.')} file={analytics} onChange={setAnalytics} testId="input-proof-analytics" />
             <Button type="submit" disabled={step === 'working'} data-testid="button-submit-proof">{step === 'working' ? t('proof.sending', 'Uploading…') : t('proof.send', 'Send proof')} <ArrowRight size={15} /></Button>
@@ -107,6 +135,7 @@ export default function SubmitProof() {
         <ul className="mt-3 space-y-3">
           {mine.data?.map((row) => (
             <li key={row.id} className="text-sm">
+              <span className="block truncate text-xs font-medium">{campaignName.get(row.campaignId) ?? `#${row.campaignId}`}</span>
               <a className="block truncate underline" href={row.link} target="_blank" rel="noreferrer noopener">{row.link.replace('https://x.com/', '')}</a>
               <span className="text-xs text-muted-foreground">{statusText[row.reviewStatus] ?? row.reviewStatus}{row.reviewStatus === 'approved' ? ` · ${row.xp} XP` : ''}</span>
             </li>

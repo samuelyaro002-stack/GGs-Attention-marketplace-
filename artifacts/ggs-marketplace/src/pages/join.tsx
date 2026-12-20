@@ -45,7 +45,7 @@ function CreatorCard() {
         {creator ? (
           <>
             <StatusPill profile={creator} />
-            <p className="text-sm">{t('profiles.creatorReady', 'Signed in as')} <strong>@{creator.xHandle}</strong>. {t('profiles.walletLater', 'You will add a payout wallet when you have XP to be paid.')}</p>
+            <p className="text-sm">{t('profiles.creatorReady', 'Signed in as')} <strong>@{creator.xHandle}</strong>. {t('profiles.walletLater', 'You add your payout wallet when you send proof of a post.')}</p>
             <Button asChild><Link href="/projects">{t('profiles.browse', 'Browse campaigns')} <ArrowRight size={15} /></Link></Button>
           </>
         ) : !linked ? (

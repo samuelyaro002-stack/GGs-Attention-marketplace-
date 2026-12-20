@@ -54,6 +54,7 @@ test("proof upload, view and submission rules (real database)", { skip: !enabled
   assert.equal(made.status, 201, JSON.stringify(made.body));
   const campaignId = made.body.id;
   const png = (shade, w = 400) => makePng(w, 300, shade);
+  const WALLET = "0x52908400098527886e0f7030069857d2e4169ee7";
 
   // A creator needs a profile first; the launcher cannot upload to their own campaign.
   const up = (who, buf, kind = "post", ct = "image/png") => call("POST", `/campaigns/${campaignId}/proofs?kind=${kind}`, who, buf, ct);
@@ -85,21 +86,45 @@ test("proof upload, view and submission rules (real database)", { skip: !enabled
   // Submission rules.
   const submit = (who, body) => call("POST", `/campaigns/${campaignId}/proof-submissions`, who, body);
   const link = "https://x.com/Creator_One/status/1700000000001";
-  assert.equal((await submit("did:privy:creator", { link: "https://x.com/Creator_One", postProofId: post.body.id })).status, 400);
-  assert.equal((await submit("did:privy:creator", { link: "https://x.com/someone_else/status/1700000000001", postProofId: post.body.id })).body.code, "handle_mismatch");
-  assert.equal((await submit("did:privy:creator", { link, postProofId: analytics.body.id })).body.code, "proof_not_found");
-  assert.equal((await submit("did:privy:other", { link, postProofId: post.body.id })).body.code, "creator_profile_required");
-  const sent = await submit("did:privy:creator", { link: link.toLowerCase().replace("creator_one", "creator_one") + "?s=20", postProofId: post.body.id, analyticsProofId: analytics.body.id });
+  assert.equal((await submit("did:privy:creator", { link: "https://x.com/Creator_One", postProofId: post.body.id, walletAddress: WALLET })).status, 400);
+  assert.equal((await submit("did:privy:creator", { link: "https://x.com/someone_else/status/1700000000001", postProofId: post.body.id, walletAddress: WALLET })).body.code, "handle_mismatch");
+  assert.equal((await submit("did:privy:creator", { link, postProofId: analytics.body.id, walletAddress: WALLET })).body.code, "proof_not_found");
+  assert.equal((await submit("did:privy:other", { link, postProofId: post.body.id, walletAddress: WALLET })).body.code, "creator_profile_required");
+  // A payout wallet is required, and it must be a real address.
+  assert.equal((await submit("did:privy:creator", { link, postProofId: post.body.id })).body.code, "wallet_required");
+  assert.equal((await submit("did:privy:creator", { link, postProofId: post.body.id, walletAddress: "0x0000000000000000000000000000000000000000" })).body.code, "wallet_required");
+  assert.equal((await submit("did:privy:creator", { link, postProofId: post.body.id, walletAddress: "not-a-wallet" })).body.code, "wallet_required");
+  const sent = await submit("did:privy:creator", { walletAddress: WALLET, link: link.toLowerCase().replace("creator_one", "creator_one") + "?s=20", postProofId: post.body.id, analyticsProofId: analytics.body.id });
   assert.equal(sent.status, 201, JSON.stringify(sent.body));
   assert.equal(sent.body.reviewStatus, "submitted"); assert.equal(sent.body.xp, 0);
   const [stored] = await db.select().from(submissionsTable).where(eq(submissionsTable.id, sent.body.id));
-  assert.equal(stored.creatorUserId, "did:privy:creator"); assert.equal(stored.postId, "1700000000001"); assert.equal(stored.walletAddress, null);
+  assert.equal(stored.creatorUserId, "did:privy:creator"); assert.equal(stored.postId, "1700000000001"); assert.equal(stored.walletAddress.toLowerCase(), WALLET);
   assert.equal((await db.select().from(submissionProofsTable).where(eq(submissionProofsTable.submissionId, sent.body.id))).length, 2);
   // Same post again, with a fresh screenshot, is refused.
   const again = await up("did:privy:creator", png(3));
-  assert.equal((await submit("did:privy:creator", { link, postProofId: again.body.id })).body.code, "duplicate_post");
+  assert.equal((await submit("did:privy:creator", { link, postProofId: again.body.id, walletAddress: WALLET })).body.code, "duplicate_post");
   assert.equal((await call("GET", "/me/proof-submissions", "did:privy:creator")).body.length, 1);
   assert.equal((await call("GET", "/me/proof-submissions", "did:privy:owner")).body.length, 0);
+
+  // The proof submission now carries a wallet, so it no longer blocks funding or payout.
+  const { rewardEligibilityError } = await import("./reward-eligibility.ts");
+  const { payableSubmissions } = await import("./celo-payout.ts");
+  const rows = await db.select().from(submissionsTable).where(eq(submissionsTable.campaignId, campaignId));
+  assert.equal(rewardEligibilityError(rows), null);
+  assert.equal(payableSubmissions(rows).length, 0, "an unreviewed proof is not payable yet");
+  assert.equal(payableSubmissions([{ reviewStatus: "approved" }, { reviewStatus: "legacy" }, { reviewStatus: "rejected" }, { reviewStatus: "submitted" }]).length, 2);
+
+  // Demo scoring is for admins only, and cannot re-submit a post already sent through Upload proof.
+  const demo = (who, link2) => call("POST", `/campaigns/${campaignId}/submissions`, who, { handle: "creator_one", platform: "X (Twitter)", link: link2, walletAddress: WALLET, accountAge: "established" });
+  const blocked = await demo("did:privy:creator", "https://x.com/Creator_One/status/1700000000002");
+  assert.equal(blocked.status, 403, JSON.stringify(blocked.body)); assert.equal(blocked.body.code, "demo_disabled");
+  const sameViaDemo = await demo("did:privy:admin", "https://twitter.com/creator_one/status/1700000000001?s=20");
+  assert.equal(sameViaDemo.status, 409, JSON.stringify(sameViaDemo.body));
+  const fresh = await demo("did:privy:admin", "https://x.com/Creator_One/status/1700000000003");
+  assert.equal(fresh.status, 201, JSON.stringify(fresh.body));
+  // ...and the other way round: a proof for a post already sent through demo scoring is refused.
+  const dupShot = await up("did:privy:creator", png(7));
+  assert.equal((await submit("did:privy:creator", { link: "https://x.com/Creator_One/status/1700000000003", postProofId: dupShot.body.id, walletAddress: WALLET })).body.code, "duplicate_post");
 
   // A storage failure is reported clearly (not a bare 500) and leaves nothing half-saved.
   const keep = { ...process.env };
@@ -115,7 +140,10 @@ test("proof upload, view and submission rules (real database)", { skip: !enabled
   // A funded (live) campaign still accepts proof; a closed one does not.
   await db.update(campaignsTable).set({ rewardStatus: "funded" }).where(eq(campaignsTable.id, campaignId));
   assert.equal((await up("did:privy:creator", png(5))).status, 201);
-  await db.update(campaignsTable).set({ rewardStatus: "closed" }).where(eq(campaignsTable.id, campaignId));
+  // ...but not after the campaign's deadline has passed.
+  await db.update(campaignsTable).set({ claimDeadline: new Date(Date.now() - 60_000) }).where(eq(campaignsTable.id, campaignId));
+  assert.equal((await up("did:privy:creator", png(6))).status, 409);
+  await db.update(campaignsTable).set({ claimDeadline: null, rewardStatus: "closed" }).where(eq(campaignsTable.id, campaignId));
   assert.equal((await up("did:privy:creator", png(4))).status, 409);
   for (const table of [submissionProofsTable, submissionsTable, campaignsTable, profilesTable]) await db.delete(table);
   await pool.end();

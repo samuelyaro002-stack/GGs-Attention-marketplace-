@@ -1,6 +1,7 @@
 import { Router, type IRouter } from "express";
 import { and, desc, eq } from "drizzle-orm";
 import { db, campaignsTable, profilesTable, type Profile } from "@workspace/db";
+import { demoSubmissionsAllowed } from "../demo-gate";
 import { cleanObject, isAdminUser, requireAdmin, requireAuth } from "../middlewares/security";
 import { extractLinkedTwitter, fetchPrivyUser, parseProjectInput } from "../profiles";
 
@@ -34,7 +35,7 @@ router.get("/me/profiles", requireAuth, async (req, res): Promise<void> => {
   const userId = userIdOf(req);
   const { creator, project } = await profilesFor(userId);
   res.setHeader("Cache-Control", "private, no-store");
-  res.json({ creator: view(creator), project: view(project), isAdmin: isAdminUser(userId) });
+  res.json({ creator: view(creator), project: view(project), isAdmin: isAdminUser(userId), demoScoring: demoSubmissionsAllowed(userId) });
 });
 
 /** Creator profile: the X handle is read from Privy by the server, never taken from the browser. */
