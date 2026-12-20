@@ -28,6 +28,7 @@ import {
   refundStatusForBoundCampaign,
   statusAfterVerifiedClaim,
   submissionsAreOpen,
+  proofSubmissionsAreOpen,
 } from "./reward-lifecycle.ts";
 import {
   isRewardSwapQuoteFresh,
@@ -98,6 +99,16 @@ test("public funding eligibility covers state, configuration, and submission pre
       [{ walletAddress: "0x52908400098527886E0F7030069857D2E4169Ee7" }],
       true,
     ).reason,
+    NO_REWARD_WALLETS_MESSAGE,
+  );
+  // Proof submissions add their payout wallet later, so they do not block funding.
+  assert.deepEqual(
+    getFundingEligibility(campaign, [{ walletAddress: null, reviewStatus: "submitted" }], true),
+    { eligible: true, reason: null },
+  );
+  // A legacy demo submission with no wallet still does.
+  assert.equal(
+    getFundingEligibility(campaign, [{ walletAddress: null, reviewStatus: "legacy" }], true).reason,
     NO_REWARD_WALLETS_MESSAGE,
   );
   assert.equal(
@@ -205,6 +216,10 @@ test("claim deadline uses the onchain value and rejects zero or unsafe timestamp
 test("reward lifecycle freezes submissions before payouts and closes safely", () => {
   assert.equal(submissionsAreOpen("draft"), true);
   assert.equal(submissionsAreOpen("funded"), false);
+  assert.equal(proofSubmissionsAreOpen("draft"), true);
+  assert.equal(proofSubmissionsAreOpen("funded"), true);
+  assert.equal(proofSubmissionsAreOpen("swapped"), false);
+  assert.equal(proofSubmissionsAreOpen("closed"), false);
   assert.equal(submissionsAreOpen("swapped"), false);
   assert.equal(statusAfterVerifiedClaim("root-published", false), "claiming");
   assert.equal(statusAfterVerifiedClaim("claiming", true), "closed");

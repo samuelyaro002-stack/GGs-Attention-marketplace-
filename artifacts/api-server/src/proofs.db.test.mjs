@@ -112,8 +112,10 @@ test("proof upload, view and submission rules (real database)", { skip: !enabled
   assert.equal((await db.select().from(submissionProofsTable)).length, before);
   void keep;
 
-  // A closed campaign accepts no more proof.
+  // A funded (live) campaign still accepts proof; a closed one does not.
   await db.update(campaignsTable).set({ rewardStatus: "funded" }).where(eq(campaignsTable.id, campaignId));
+  assert.equal((await up("did:privy:creator", png(5))).status, 201);
+  await db.update(campaignsTable).set({ rewardStatus: "closed" }).where(eq(campaignsTable.id, campaignId));
   assert.equal((await up("did:privy:creator", png(4))).status, 409);
   for (const table of [submissionProofsTable, submissionsTable, campaignsTable, profilesTable]) await db.delete(table);
   await pool.end();

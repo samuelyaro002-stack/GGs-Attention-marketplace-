@@ -21,6 +21,11 @@ export function submissionsAreOpen(status: string): boolean {
   return status === "draft";
 }
 
+/** Proof submissions stay open while the campaign is live (funded), not only as a draft. */
+export function proofSubmissionsAreOpen(status: string): boolean {
+  return status === "draft" || status === "funded";
+}
+
 export function statusAfterVerifiedClaim(
   currentStatus: string,
   fullyClaimed: boolean,

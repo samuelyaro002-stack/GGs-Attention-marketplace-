@@ -12,6 +12,8 @@ export function isValidNonzeroWalletAddress(value: string): boolean {
 
 export type RewardEligibleSubmission = {
   walletAddress: string | null;
+  /** "legacy" (or missing) for old demo submissions. Proof submissions add their wallet later, before payout. */
+  reviewStatus?: string | null;
 };
 
 export type FundingEligibilityCampaign = {
@@ -24,7 +26,11 @@ export type FundingEligibilityCampaign = {
 };
 
 export const NO_REWARD_WALLETS_MESSAGE =
-  "Legacy demo submissions have no claim wallets. Create a new campaign for real rewards.";
+  "This campaign has older demo submissions with no payout wallet, so it cannot be funded. Create a new campaign to fund real rewards.";
+
+/** Old demo submissions carry their wallet from the start. Proof submissions add it before payout. */
+const needsWalletBeforeFunding = (submission: RewardEligibleSubmission) =>
+  !submission.reviewStatus || submission.reviewStatus === "legacy";
 
 export function rewardEligibilityError(
   submissions: RewardEligibleSubmission[],
@@ -34,8 +40,9 @@ export function rewardEligibilityError(
   }
   return submissions.some(
     (submission) =>
-      !submission.walletAddress ||
-      !isValidNonzeroWalletAddress(submission.walletAddress),
+      needsWalletBeforeFunding(submission) &&
+      (!submission.walletAddress ||
+        !isValidNonzeroWalletAddress(submission.walletAddress)),
   )
     ? NO_REWARD_WALLETS_MESSAGE
     : null;

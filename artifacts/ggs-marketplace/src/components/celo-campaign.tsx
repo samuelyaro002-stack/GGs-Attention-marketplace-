@@ -45,6 +45,11 @@ export function CeloRewardPoolPanel({ campaign }: { campaign: Campaign }) {
   const client = useQueryClient();
   const account = useGetCurrentUser({ query: { enabled: Boolean(isSignedIn), queryKey: getGetCurrentUserQueryKey() } });
   const admin = isSignedIn && account.data?.id === user?.id && account.data?.isAdmin === true;
+  useEffect(() => {
+    if (!admin || campaign.rewardStatus !== 'draft' || new URLSearchParams(window.location.search).get('fund') !== '1') return;
+    const timer = window.setTimeout(() => document.getElementById('fund-campaign')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 600);
+    return () => window.clearTimeout(timer);
+  }, [admin, campaign.rewardStatus, campaign.id]);
   const configQuery = useGetCeloRewardPoolConfig({ query: { queryKey: getGetCeloRewardPoolConfigQueryKey(), staleTime: 15_000 } });
   const config = configQuery.data;
   const eligibility = useGetCeloRewardPoolEligibility(campaign.id, {
@@ -264,7 +269,19 @@ export function CeloRewardPoolPanel({ campaign }: { campaign: Campaign }) {
           {t('celo.pending')} <a href={explorer(pending.txHash, config?.explorerUrl ?? 'https://celo-sepolia.blockscout.com')} target="_blank" rel="noreferrer" className="text-primary underline">{t('celo.viewTransaction')}</a>
          <Button type="button" variant="outline" className="mt-2 block" disabled={busy} onClick={() => void sync(pending)} data-testid="button-retry-celo-sync">{t('celo.retrySync')}</Button>
       </div>}
-      {admin && campaign.rewardStatus === 'draft' && !pending && <div className="mt-5">
+      {admin && campaign.rewardStatus === 'draft' && !pending && <div className="mt-5" id="fund-campaign">
+        <div className="mb-4 rounded-sm border border-primary/30 bg-card/80 p-4 text-xs leading-5" data-testid="panel-fund-guide">
+          <p className="font-semibold">{t('celo.guideTitle', 'How to fund this campaign')}</p>
+          <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-muted-foreground">
+            <li>{t('celo.guide1', 'Open your wallet and switch it to Celo Sepolia (the test network). Keep some test CELO for the deposit and for fees.')}</li>
+            <li>{eligibility.data && !eligibility.data.eligible
+              ? <span className="text-foreground">{t('celo.guide2Blocked', 'Not ready yet:')} {eligibility.data.reason}</span>
+              : t('celo.guide2', 'Check the campaign is ready. This page says so below if something is missing.')}</li>
+            <li>{t('celo.guide3', 'Enter how much CELO to deposit. GG keeps 10% as the fee and creators share the rest.')}</li>
+            <li>{t('celo.guide4', 'Press Begin two-step deposit. Your wallet asks twice: first to approve the transfer, then to fund the campaign. Wait for the green confirmation.')}</li>
+          </ol>
+          <p className="mt-2 text-muted-foreground">{t('celo.guideAfter', 'After funding, the campaign is live and creators can keep submitting proof. Payouts are run later from the Payouts page.')}</p>
+        </div>
          {eligibility.isLoading && <p className="text-xs">{t('celo.checkingEligibility')}</p>}
         {eligibility.data && !eligibility.data.eligible && <p className="mb-3 text-xs text-muted-foreground" data-testid="status-celo-ineligible">{eligibility.data.reason}</p>}
          <label className="block text-xs font-medium">{t('celo.depositLabel')}

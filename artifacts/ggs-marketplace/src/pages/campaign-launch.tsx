@@ -243,7 +243,7 @@ export default function CampaignLaunch() {
       clearCampaignLaunchDraft(sessionStorage);
       void client.invalidateQueries({ queryKey: getListCampaignsQueryKey() });
       void client.invalidateQueries({ queryKey: getGetMarketplaceSummaryQueryKey() });
-      navigate(`/projects?campaign=${campaign.id}`);
+      navigate(`/projects?campaign=${campaign.id}&fund=1`);
     } catch (launchError) {
       const code = apiCode(launchError);
       setError(code === 'project_not_approved' || code === 'project_profile_required' ? apiMessage(launchError, t('launchFlow.launchFailed')) : t('launchFlow.launchFailed'));

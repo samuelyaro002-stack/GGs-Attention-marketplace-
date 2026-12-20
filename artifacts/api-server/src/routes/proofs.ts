@@ -6,7 +6,7 @@ import { logger } from "../lib/logger";
 import { cleanObject, requireAuth } from "../middlewares/security";
 import { inspectImage, MAX_PROOF_BYTES, parseXPostLink } from "../proof-image";
 import { createProofStorage, newProofKey, type ProofStorage } from "../proof-storage";
-import { submissionsAreOpen } from "../reward-lifecycle";
+import { proofSubmissionsAreOpen } from "../reward-lifecycle";
 
 const MAX_PROOFS_PER_USER_PER_CAMPAIGN = 8;
 const userIdOf = (req: Request) => (req as Request & { userId: string }).userId;
@@ -40,7 +40,7 @@ async function loadContext(userId: string, campaignId: number): Promise<Context>
   if (campaign.ownerUserId && campaign.ownerUserId === userId) {
     return { failure: { status: 403, body: { error: "You launched this campaign, so you cannot submit proof to it.", code: "own_campaign" } } };
   }
-  if (!submissionsAreOpen(campaign.rewardStatus as Parameters<typeof submissionsAreOpen>[0])) {
+  if (!proofSubmissionsAreOpen(campaign.rewardStatus)) {
     return { failure: { status: 409, body: { error: "Submissions are closed for this campaign." } } };
   }
   return { campaign, creator };

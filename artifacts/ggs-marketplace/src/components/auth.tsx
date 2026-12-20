@@ -24,7 +24,9 @@ export function useGGAuth() {
     user: privy.user ? {
       id: privy.user.id,
       email,
-      displayName: privy.user.google?.name || email?.split('@')[0] || i18n.t('authExtra.memberDefault'),
+      displayName: privy.user.google?.name || privy.user.twitter?.name
+        || (privy.user.twitter?.username ? `@${privy.user.twitter.username}` : '')
+        || email?.split('@')[0] || i18n.t('authExtra.memberDefault'),
     } : null,
     login: privy.login,
     logout: privy.logout,

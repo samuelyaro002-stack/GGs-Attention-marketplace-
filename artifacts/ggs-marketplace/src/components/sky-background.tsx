@@ -56,7 +56,7 @@ export function SkyBackground() {
       ty = (e.clientY / window.innerHeight - 0.5) * 2;
       kick();
     };
-    const onScroll = () => { if (reduce.matches) return; sy = Math.min(window.scrollY, 2400); kick(); };
+    const onScroll = () => { if (reduce.matches || window.innerWidth < 900) return; sy = Math.min(window.scrollY, 2400); kick(); };
     window.addEventListener('pointermove', onMove, { passive: true });
     window.addEventListener('scroll', onScroll, { passive: true });
     onScroll();
@@ -76,28 +76,28 @@ export function SkyBackground() {
     if (!ctx) return;
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
     const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
-    let w = 0, h = 0, dpr = 1, raf = 0, last = 0, angle = 0, nextStreak = 0, stopped = false;
+    let w = 0, h = 0, dpr = 1, raf = 0, last = 0, lastDraw = 0, angle = 0, nextStreak = 0, stopped = false, scrolling = false, scrollTimer = 0;
     let stars: Star[] = [];
     let motes: Mote[] = [];
     const streaks: Streak[] = [];
 
     const build = () => {
       const small = window.innerWidth < 760;
-      dpr = Math.min(window.devicePixelRatio || 1, small ? 1.5 : 2);
+      dpr = Math.min(window.devicePixelRatio || 1, small ? 1.25 : 1.75);
       w = window.innerWidth; h = window.innerHeight;
       canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
       canvas.style.width = `${w}px`; canvas.style.height = `${h}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const density = saveData ? 0.5 : 1;
       if (dark) {
-        const count = Math.round((small ? 190 : 420) * density);
+        const count = Math.round((small ? 120 : 380) * density);
         const reach = Math.hypot(w, h) * 1.05;
         stars = Array.from({ length: count }, () => ({
           a: rand(0, Math.PI * 2), r: Math.sqrt(Math.random()) * reach, z: rand(0.25, 1),
           tw: rand(0, Math.PI * 2), ts: rand(0.6, 2.2), size: rand(0.7, 2.1),
         }));
       } else {
-        const count = Math.round((small ? 26 : 56) * density);
+        const count = Math.round((small ? 16 : 48) * density);
         motes = Array.from({ length: count }, () => ({
           x: Math.random() * w, y: Math.random() * h, z: rand(0.25, 1), ph: rand(0, Math.PI * 2),
           sp: rand(6, 16), size: rand(1.2, 3.6),
@@ -170,10 +170,19 @@ export function SkyBackground() {
       ctx.globalAlpha = 1;
     };
 
+    // About 30 frames a second is plenty for slow stars, and phones skip drawing while a finger is scrolling.
     const frame = (now: number) => {
       if (stopped) return;
-      draw(now);
       raf = requestAnimationFrame(frame);
+      if (now - lastDraw < 32) return;
+      if (scrolling && window.innerWidth < 900) return;
+      lastDraw = now;
+      draw(now);
+    };
+    const onScrollActivity = () => {
+      scrolling = true;
+      window.clearTimeout(scrollTimer);
+      scrollTimer = window.setTimeout(() => { scrolling = false; }, 160);
     };
     const start = () => {
       cancelAnimationFrame(raf);
@@ -193,6 +202,7 @@ export function SkyBackground() {
     start();
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('resize', onResize);
+    window.addEventListener('scroll', onScrollActivity, { passive: true });
     reduce.addEventListener?.('change', start);
     return () => {
       stopped = true;
@@ -200,6 +210,8 @@ export function SkyBackground() {
       window.clearTimeout(resizeTimer);
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('resize', onResize);
+      window.removeEventListener('scroll', onScrollActivity);
+      window.clearTimeout(scrollTimer);
       reduce.removeEventListener?.('change', start);
     };
   }, [dark]);
