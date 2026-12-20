@@ -101,6 +101,17 @@ test("proof upload, view and submission rules (real database)", { skip: !enabled
   assert.equal((await call("GET", "/me/proof-submissions", "did:privy:creator")).body.length, 1);
   assert.equal((await call("GET", "/me/proof-submissions", "did:privy:owner")).body.length, 0);
 
+  // A storage failure is reported clearly (not a bare 500) and leaves nothing half-saved.
+  const keep = { ...process.env };
+  Object.assign(process.env, { PROOF_S3_ENDPOINT: "http://127.0.0.1:1", PROOF_S3_BUCKET: "none", PROOF_S3_KEY_ID: "x", PROOF_S3_SECRET: "y" });
+  const before = (await db.select().from(submissionProofsTable)).length;
+  const broken = await up("did:privy:creator", png(9));
+  for (const k of ["PROOF_S3_ENDPOINT", "PROOF_S3_BUCKET", "PROOF_S3_KEY_ID", "PROOF_S3_SECRET"]) delete process.env[k];
+  assert.equal(broken.status, 502, JSON.stringify(broken.body));
+  assert.equal(broken.body.code, "proof_storage_failed");
+  assert.equal((await db.select().from(submissionProofsTable)).length, before);
+  void keep;
+
   // A closed campaign accepts no more proof.
   await db.update(campaignsTable).set({ rewardStatus: "funded" }).where(eq(campaignsTable.id, campaignId));
   assert.equal((await up("did:privy:creator", png(4))).status, 409);

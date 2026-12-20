@@ -18,8 +18,9 @@ const key = (userId?: string) => ['gg', 'profiles', userId ?? 'anon'] as const;
 
 /** The error message the API sent, or a fallback. */
 export function apiMessage(error: unknown, fallback: string): string {
-  const data = (error as { data?: { error?: unknown } } | null)?.data;
-  return typeof data?.error === 'string' ? data.error : fallback;
+  const data = (error as { data?: { error?: unknown; detail?: unknown } } | null)?.data;
+  if (typeof data?.error !== 'string') return fallback;
+  return typeof data.detail === 'string' ? `${data.error} (${data.detail})` : data.error;
 }
 export function apiCode(error: unknown): string | undefined {
   const data = (error as { data?: { code?: unknown } } | null)?.data;

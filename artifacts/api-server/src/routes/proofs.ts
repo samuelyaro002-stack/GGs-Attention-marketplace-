@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import express, { Router, type IRouter, type NextFunction, type Request, type Response } from "express";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, campaignsTable, profilesTable, submissionProofsTable, submissionsTable } from "@workspace/db";
+import { logger } from "../lib/logger";
 import { cleanObject, requireAuth } from "../middlewares/security";
 import { inspectImage, MAX_PROOF_BYTES, parseXPostLink } from "../proof-image";
 import { createProofStorage, newProofKey, type ProofStorage } from "../proof-storage";
@@ -13,6 +14,11 @@ const idParam = (value: unknown) => {
   const id = Number(value);
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 };
+
+function isUniqueViolation(error: unknown): boolean {
+  const code = (error as { code?: string })?.code ?? (error as { cause?: { code?: string } })?.cause?.code;
+  return code === "23505";
+}
 
 type Failure = { status: number; body: Record<string, unknown> };
 type Context =
@@ -97,14 +103,26 @@ export function createProofsRouter(
         return;
       }
       const storageKey = newProofKey(campaignId, image.extension);
-      await storage.put(storageKey, req.body, image.contentType);
+      try {
+        await storage.put(storageKey, req.body, image.contentType);
+      } catch (error) {
+        const name = (error as { name?: string })?.name ?? "Error";
+        logger.error({ err: error, storageErrorName: name, campaignId }, "Proof screenshot could not be saved to storage");
+        res.status(502).json({
+          error: "The screenshot could not be saved. Please try again in a moment.",
+          code: "proof_storage_failed",
+          detail: name,
+        });
+        return;
+      }
       try {
         const [saved] = await db
           .insert(submissionProofsTable)
           .values({ campaignId, creatorUserId: userId, kind, storageKey, contentType: image.contentType, bytes: req.body.length, width: image.width, height: image.height, sha256 })
           .returning();
         res.status(201).json({ id: saved.id, kind: saved.kind, width: saved.width, height: saved.height, bytes: saved.bytes });
-      } catch {
+      } catch (error) {
+        if (!isUniqueViolation(error)) throw error;
         res.status(409).json({ error: "This screenshot has already been used for this campaign.", code: "duplicate_image" });
       }
     },
@@ -196,7 +214,11 @@ export function createProofsRouter(
         .returning();
       await tx.update(submissionProofsTable).set({ submissionId: saved.id }).where(inArray(submissionProofsTable.id, wanted));
       return { saved } as const;
-    }).catch(() => ({ error: "duplicate_post" }) as const);
+    }).catch((error: unknown) => {
+      // Only a unique-index clash means "already submitted". Anything else is a real failure and must be seen.
+      if (isUniqueViolation(error)) return { error: "duplicate_post" } as const;
+      throw error;
+    });
     if ("error" in result) {
       res.status(result.error === "proof_not_found" ? 400 : 409).json({
         error: result.error === "proof_not_found" ? "Upload your screenshot again and retry." : "This post has already been submitted to this campaign.",
