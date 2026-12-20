@@ -32,6 +32,14 @@ function regionFromEndpoint(endpoint: string): string | null {
   return new URL(endpoint).hostname.match(/^s3\.([a-z0-9-]+)\.backblazeb2\.com$/)?.[1] ?? null;
 }
 
+/**
+ * Backblaze signs requests for the region named in its own endpoint, so that always wins.
+ * A hand-typed region such as "eu-central" is the usual cause of SignatureDoesNotMatch.
+ */
+export function resolveRegion(endpoint: string, override: string | undefined): string {
+  return regionFromEndpoint(endpoint) || override?.trim() || "auto";
+}
+
 function s3Storage(env: NodeJS.ProcessEnv): ProofStorage | null {
   const bucket = env.PROOF_S3_BUCKET?.trim();
   const accessKeyId = env.PROOF_S3_KEY_ID?.trim();
@@ -40,7 +48,7 @@ function s3Storage(env: NodeJS.ProcessEnv): ProofStorage | null {
   if (!endpoint || !bucket || !accessKeyId || !secretAccessKey) return null;
   const client = new S3Client({
     endpoint,
-    region: env.PROOF_S3_REGION?.trim() || regionFromEndpoint(endpoint) || "auto",
+    region: resolveRegion(endpoint, env.PROOF_S3_REGION),
     credentials: { accessKeyId, secretAccessKey },
     forcePathStyle: true,
   });

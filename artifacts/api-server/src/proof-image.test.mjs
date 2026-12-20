@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import zlib from "node:zlib";
 import { inspectImage, parseXPostLink } from "./proof-image.ts";
-import { createProofStorage, normalizeEndpoint } from "./proof-storage.ts";
+import { createProofStorage, normalizeEndpoint, resolveRegion } from "./proof-storage.ts";
 
 export function makePng(width, height, shade = 0) {
   const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
@@ -50,6 +50,10 @@ test("local storage is refused in production and keys cannot escape the folder",
 test("storage endpoint accepts the address with or without https", () => {
   assert.equal(normalizeEndpoint("s3.us-west-004.backblazeb2.com"), "https://s3.us-west-004.backblazeb2.com");
   assert.equal(normalizeEndpoint(" https://s3.us-west-004.backblazeb2.com/ "), "https://s3.us-west-004.backblazeb2.com");
+  // A typed region must never override the one in a Backblaze endpoint.
+  assert.equal(resolveRegion("https://s3.eu-central-003.backblazeb2.com", "eu-central"), "eu-central-003");
+  assert.equal(resolveRegion("https://s3.eu-central-003.backblazeb2.com", undefined), "eu-central-003");
+  assert.equal(resolveRegion("https://example.r2.cloudflarestorage.com", "auto2"), "auto2");
   assert.equal(normalizeEndpoint(""), null);
   assert.equal(normalizeEndpoint(undefined), null);
   assert.equal(normalizeEndpoint("nonsense"), null);
