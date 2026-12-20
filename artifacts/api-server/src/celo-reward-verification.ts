@@ -25,7 +25,9 @@ function check(condition: unknown, message: string): asserts condition {
 const same = (a: string | null, b: string | null) =>
   Boolean(a && b && a.toLowerCase() === b.toLowerCase());
 export function selectedCeloNetworkId(): CeloNetworkId {
-  const selected = process.env.CELO_REWARD_POOL_NETWORK ?? "sepolia";
+  // Hosting dashboards often keep stray spaces, line breaks or capital letters in a
+  // pasted value. Normalize it, and treat a blank value like an unset one.
+  const selected = (process.env.CELO_REWARD_POOL_NETWORK ?? "").trim().toLowerCase() || "sepolia";
   if (selected !== "sepolia" && selected !== "mainnet") {
     throw new CeloVerificationError("CELO_REWARD_POOL_NETWORK must be sepolia or mainnet.", 503);
   }
