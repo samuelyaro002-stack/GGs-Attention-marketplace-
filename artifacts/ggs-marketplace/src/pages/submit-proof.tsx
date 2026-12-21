@@ -196,6 +196,7 @@ export default function SubmitProof() {
           <li>{t('proof.xpQuality', 'Quality: the campaign owner rates how well the post matched their brief, from 1 to 5.')}</li>
           <li>{t('proof.xpCap', 'One post can earn at most 1,800 XP, so a single viral post cannot take the whole pool.')}</li>
           <li>{t('proof.xpShare', 'Your payout is your share of all approved XP in the campaign.')}</li>
+          <li>{t('proof.xpHold', 'Payouts open after a short hold of a few days, counted from the latest approval in the campaign. It gives time to catch a mistake or a fake before CELO moves.')}</li>
         </ul>
       </details>
       </aside>

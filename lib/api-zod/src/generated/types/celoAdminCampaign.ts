@@ -33,4 +33,8 @@ export interface CeloAdminCampaign {
   eligible: boolean;
   /** @nullable */
   reason: string | null;
+  /** @nullable */
+  holdReleasesAt?: Date | null;
+  unreviewedProofs?: number;
+  disputedProofs?: number;
 }

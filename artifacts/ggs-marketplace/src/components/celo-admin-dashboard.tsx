@@ -197,6 +197,7 @@ function CampaignCard({ c, config, refreshConfig }: {
       </div>
       <footer className="space-y-3 border-t border-border p-5">
          {!c.eligible && <p className="flex items-start gap-2 text-sm text-muted-foreground" data-testid={`text-reason-${c.id}`}><AlertTriangle size={15} className="mt-0.5 shrink-0" />{c.reason || t('admin.notEligible')}</p>}
+         {c.eligible && (c.unreviewedProofs ?? 0) > 0 && <p className="flex items-start gap-2 text-sm text-amber-700 dark:text-amber-300" data-testid={`text-unreviewed-${c.id}`}><AlertTriangle size={15} className="mt-0.5 shrink-0" />{t('admin.unreviewedWarning', '{{count}} proofs are still waiting for the campaign owner. Paying out now closes reviews, so those creators would not be paid.', { count: c.unreviewedProofs })}</p>}
          {pending && <p className="break-all font-mono text-[11px] text-muted-foreground" data-testid={`text-pending-${c.id}`}>{t('adminDetail.pendingTx')} {pending.txHash}</p>}
          {done && <p className="break-all text-sm text-secondary-foreground" data-testid={`status-success-${c.id}`}>{t('admin.confirmed')} {done}</p>}
         {error && <p className="text-sm text-destructive" role="alert" data-testid={`status-error-${c.id}`}>{error}</p>}

@@ -216,3 +216,19 @@ test("an owner cannot attach a funding transaction that is older than their camp
   reset(); assert.equal((await verifyCeloFundingV3(txHash, 7, new Date(mined.getTime() + 30_000))).onchainCampaignId, 7, "a minute of clock slack is allowed");
   reset(); await assert.rejects(verifyCeloFundingV3(txHash, 7, new Date(mined.getTime() + 3600_000)), /older than the campaign/);
 });
+
+test("payout preview holds back a payout after a recent approval or an open dispute, then releases it", async () => {
+  const hoursAgo = (h) => new Date(Date.now() - h * 3600_000);
+  const proofRows = (reviewedAt, extra = []) => [
+    { ...submissions[0], reviewStatus: "approved", reviewedAt }, { ...submissions[1], reviewStatus: "approved", reviewedAt: hoursAgo(200) }, ...extra,
+  ];
+  reset(); let result = await payoutPreview(campaign(), proofRows(hoursAgo(1)));
+  assert.equal(result.eligible, false); assert.match(result.reason, /Payout hold: the latest approval unlocks payouts on/);
+  assert.deepEqual(result.recipients, []); assert.ok(result.holdReleasesAt instanceof Date);
+  reset(); result = await payoutPreview(campaign(), proofRows(hoursAgo(80)));
+  assert.equal(result.eligible, true, result.reason); assert.equal(result.holdReleasesAt, null);
+  reset(); result = await payoutPreview(campaign(), proofRows(hoursAgo(80), [{ id: 9, walletAddress: a, xp: 0, handle: "@d", reviewStatus: "disputed" }]));
+  assert.equal(result.eligible, false); assert.match(result.reason, /disputed proof/); assert.equal(result.disputedProofs, 1);
+  reset(); result = await payoutPreview(campaign(), proofRows(hoursAgo(80), [{ id: 10, walletAddress: a, xp: 0, handle: "@w", reviewStatus: "submitted" }]));
+  assert.equal(result.eligible, true, "waiting proofs warn but do not block"); assert.equal(result.unreviewedProofs, 1);
+});

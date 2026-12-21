@@ -1,3 +1,4 @@
+import { payoutHold, payoutHoldReason } from "./payout-hold";
 import {
   decodeFunctionData, getAddress, parseEventLogs,
   type Address, type Hash,
@@ -105,10 +106,13 @@ export function xpAllocations(pool: bigint, submissions: Submission[]) {
 export async function payoutPreview(campaign: Campaign, allSubmissions: Submission[]) {
   const submissions = payableSubmissions(allSubmissions);
   type CreatorRow = { id: number; handle: string; walletAddress: string; xp: number; payoutRaw: string; paid: boolean };
+  const hold = payoutHold(allSubmissions);
   const base = {
     id: campaign.id, name: campaign.name, rewardStatus: campaign.rewardStatus,
     target: campaign.celoTargetAmount, contractAddress: campaign.contractAddress,
     onchainCampaignId: campaign.onchainCampaignId,
+    holdReleasesAt: hold.active ? hold.releasesAt : null,
+    unreviewedProofs: hold.unreviewed, disputedProofs: hold.disputed,
   };
   if (campaign.rewardStatus === "draft") {
     const totalXp = submissions.reduce((sum, row) => sum + row.xp, 0);
@@ -164,6 +168,8 @@ export async function payoutPreview(campaign: Campaign, allSubmissions: Submissi
   if (!same(project, campaign.projectWallet)) reason = "On-chain funding wallet differs from the campaign.";
   if (campaign.rewardStatus === "closed") reason = "This campaign is closed.";
   if (networkId !== selectedCeloNetworkId()) reason = "This campaign belongs to a different Celo network. Select its approved network before sending payouts.";
+  // A payout cannot be taken back, so it waits out the hold and any open dispute.
+  if (reason === null && pending.length > 0) reason = payoutHoldReason(hold);
   const submissionAmounts = proportionalSubmissionAmounts(submissions, rows);
   return {
     ...base, grossRaw: gross.toString(), feeRaw: fee.toString(), poolRaw: pool.toString(),

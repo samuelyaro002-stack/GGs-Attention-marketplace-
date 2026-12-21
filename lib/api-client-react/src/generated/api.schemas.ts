@@ -478,6 +478,10 @@ export interface CeloAdminCampaign {
   eligible: boolean;
   /** @nullable */
   reason: string | null;
+  /** @nullable */
+  holdReleasesAt?: string | null;
+  unreviewedProofs?: number;
+  disputedProofs?: number;
 }
 
 export type GetCampaignQuoteParams = {

@@ -59,7 +59,10 @@ export const GetCeloAdminCampaignsResponseItem = zod.object({
   "recipients": zod.array(zod.string().regex(getCeloAdminCampaignsResponseRecipientsItemRegExp)),
   "amounts": zod.array(zod.string().regex(getCeloAdminCampaignsResponseAmountsItemRegExp)),
   "eligible": zod.boolean(),
-  "reason": zod.string().nullable()
+  "reason": zod.string().nullable(),
+  "holdReleasesAt": zod.coerce.date().nullish(),
+  "unreviewedProofs": zod.number().int().optional(),
+  "disputedProofs": zod.number().int().optional()
 })
 export const GetCeloAdminCampaignsResponse = zod.array(GetCeloAdminCampaignsResponseItem)
 
@@ -108,7 +111,10 @@ export const RecordCeloBatchPayoutResponse = zod.object({
   "recipients": zod.array(zod.string().regex(recordCeloBatchPayoutResponseRecipientsItemRegExp)),
   "amounts": zod.array(zod.string().regex(recordCeloBatchPayoutResponseAmountsItemRegExp)),
   "eligible": zod.boolean(),
-  "reason": zod.string().nullable()
+  "reason": zod.string().nullable(),
+  "holdReleasesAt": zod.coerce.date().nullish(),
+  "unreviewedProofs": zod.number().int().optional(),
+  "disputedProofs": zod.number().int().optional()
 })
 
 

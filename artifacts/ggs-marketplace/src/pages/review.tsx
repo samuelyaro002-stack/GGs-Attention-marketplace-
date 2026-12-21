@@ -212,6 +212,7 @@ function CampaignReviewPanel({ campaignId, userId }: { campaignId: number; userI
         <p className="mt-1 text-sm text-muted-foreground">
           {data.role === 'owner' ? t('review.ownerIntro', 'You launched this campaign, so you decide which proofs earn XP. Each creator is paid their share of the pool by XP.') : t('review.adminIntro', 'These proofs were disputed by their creators. Your decision is final.')}
         </p>
+        {data.role === 'owner' && <p className="mt-1 text-xs text-muted-foreground">{t('review.holdHelp', 'Payouts unlock a few days after your latest approval. Approve everything you intend to before then, because paying out closes reviews.')}</p>}
         {data.role === 'owner' && <p className="mt-1 text-xs text-muted-foreground">{t('review.xpHelp', 'XP is worked out for you from the post numbers, the creator growth and your 1 to 5 rating. One post can earn at most {{max}} XP.', { max: data.maxXp })}</p>}
         {!data.canDecide && <p className="mt-2 rounded-xl bg-secondary/40 p-3 text-sm">{t('review.closed', 'Reviews are closed for this campaign because payouts have started or it has ended.')}</p>}
         {data.role === 'owner' && waiting > 0 && <p className="mt-2 text-sm font-medium">{t('review.waitingCount', '{{count}} waiting for you', { count: waiting })}</p>}
