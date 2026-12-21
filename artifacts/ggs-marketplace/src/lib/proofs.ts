@@ -10,6 +10,9 @@ export type ProofSubmissionRow = {
   reviewStatus: 'submitted' | 'checked' | 'approved' | 'rejected' | 'disputed' | 'legacy';
   xp: number;
   createdAt: string;
+  reviewNote?: string | null;
+  disputeNote?: string | null;
+  canDispute?: boolean;
 };
 
 const MAX_BYTES = 2 * 1024 * 1024;

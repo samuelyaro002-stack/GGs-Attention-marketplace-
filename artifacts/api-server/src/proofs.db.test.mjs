@@ -32,10 +32,11 @@ test("proof upload, view and submission rules (real database)", { skip: !enabled
   const { default: profilesRouter } = await import("./routes/profiles.ts");
   const { default: proofsRouter } = await import("./routes/proofs.ts");
   const { default: marketplaceRouter } = await import("./routes/marketplace.ts");
+  const { default: reviewsRouter } = await import("./routes/reviews.ts");
   const { pool, db, profilesTable, campaignsTable, submissionsTable, submissionProofsTable } = await import("@workspace/db");
   const { eq } = await import("drizzle-orm");
   for (const table of [submissionProofsTable, submissionsTable, campaignsTable, profilesTable]) await db.delete(table);
-  const app = express(); app.use(express.json()); app.use("/api", profilesRouter); app.use("/api", proofsRouter); app.use("/api", marketplaceRouter);
+  const app = express(); app.use(express.json()); app.use("/api", profilesRouter); app.use("/api", proofsRouter); app.use("/api", reviewsRouter); app.use("/api", marketplaceRouter);
   const server = await new Promise((r) => { const s = app.listen(0, () => r(s)); });
   t.after(() => server.close());
   const base = `http://127.0.0.1:${server.address().port}/api`;
@@ -125,6 +126,58 @@ test("proof upload, view and submission rules (real database)", { skip: !enabled
   // ...and the other way round: a proof for a post already sent through demo scoring is refused.
   const dupShot = await up("did:privy:creator", png(7));
   assert.equal((await submit("did:privy:creator", { link: "https://x.com/Creator_One/status/1700000000003", postProofId: dupShot.body.id, walletAddress: WALLET })).body.code, "duplicate_post");
+
+  // ----- Review: only the launcher decides; a rejection can be disputed once; an admin's word is final. -----
+  const subId = sent.body.id;
+  const review = (who, id, body) => call("POST", `/submissions/${id}/review`, who, body);
+  assert.equal((await call("GET", `/campaigns/${campaignId}/review`, "did:privy:creator")).body.code, "not_reviewer");
+  assert.equal((await call("GET", `/campaigns/${campaignId}/review`)).status, 401);
+  const asOwner = await call("GET", `/campaigns/${campaignId}/review`, "did:privy:owner");
+  assert.equal(asOwner.status, 200); assert.equal(asOwner.body.role, "owner"); assert.equal(asOwner.body.canDecide, true);
+  const item = asOwner.body.submissions.find((r) => r.id === subId);
+  assert.equal(item.proofs.length, 2); assert.ok(item.flags.includes("no_analytics") === false);
+  // Admin gets no routine access: nothing disputed yet.
+  assert.equal((await call("GET", `/campaigns/${campaignId}/review`, "did:privy:admin")).body.submissions.length, 0);
+  assert.equal((await review("did:privy:admin", subId, { decision: "approve", xp: 100 })).status, 403);
+  assert.equal((await review("did:privy:creator", subId, { decision: "approve", xp: 100 })).body.code, "not_reviewer");
+  assert.equal((await review("did:privy:owner", subId, { decision: "approve", xp: 0 })).body.code, "xp_invalid");
+  assert.equal((await review("did:privy:owner", subId, { decision: "approve", xp: 10001 })).body.code, "xp_invalid");
+  assert.equal((await review("did:privy:owner", subId, { decision: "reject" })).body.code, "note_required");
+  assert.equal((await review("did:privy:owner", subId, { decision: "maybe" })).status, 400);
+  // Reject, then the creator disputes, then the owner is frozen out and the admin settles it.
+  assert.equal((await review("did:privy:owner", subId, { decision: "reject", note: "Post is not about the campaign" })).body.reviewStatus, "rejected");
+  const mineRejected = (await call("GET", "/me/proof-submissions", "did:privy:creator")).body.find((r) => r.id === subId);
+  assert.equal(mineRejected.canDispute, true); assert.equal(mineRejected.reviewNote, "Post is not about the campaign");
+  assert.equal((await call("POST", `/submissions/${subId}/dispute`, "did:privy:creator", { note: "no" })).body.code, "note_required");
+  assert.equal((await call("POST", `/submissions/${subId}/dispute`, "did:privy:owner", { note: "I am the owner" })).status, 404);
+  assert.equal((await call("POST", `/submissions/${subId}/dispute`, "did:privy:creator", { note: "It mentions the campaign by name" })).body.reviewStatus, "disputed");
+  assert.equal((await call("POST", `/submissions/${subId}/dispute`, "did:privy:creator", { note: "Trying a second time" })).body.code, "cannot_dispute");
+  assert.equal((await review("did:privy:owner", subId, { decision: "approve", xp: 50 })).body.code, "in_dispute");
+  const adminView = await call("GET", `/campaigns/${campaignId}/review`, "did:privy:admin");
+  assert.equal(adminView.body.role, "admin-dispute"); assert.equal(adminView.body.submissions.length, 1);
+  assert.equal((await call("GET", `/proofs/${post.body.id}`, "did:privy:admin")).status, 200, "admin can open a disputed screenshot");
+  assert.equal((await call("GET", "/me/review-queue", "did:privy:admin")).body.disputes[0].disputed, 1);
+  assert.equal((await review("did:privy:admin", subId, { decision: "approve", xp: 120, note: "Fine on review" })).body.reviewStatus, "approved");
+  assert.equal((await review("did:privy:owner", subId, { decision: "reject", note: "Changing my mind" })).body.code, "locked_by_admin");
+  assert.equal((await call("POST", `/submissions/${subId}/dispute`, "did:privy:creator", { note: "Again please" })).body.code, "cannot_dispute");
+  assert.equal((await call("GET", `/proofs/${post.body.id}`, "did:privy:admin")).status, 404, "admin loses access once settled");
+  // An approved proof is payable and counts on the leaderboard; unreviewed ones do not.
+  const queue = (await call("GET", "/me/review-queue", "did:privy:owner")).body;
+  assert.equal(queue.campaigns[0].approved, 1); assert.equal(queue.campaigns[0].waiting, 0);
+  const board = await call("GET", `/campaigns/${campaignId}/leaderboard`, "did:privy:creator");
+  assert.equal(board.status, 200); assert.equal(board.body.length, 2, "approved proof plus the admin demo row"); assert.ok(board.body.some((r) => r.xp === 120));
+  const approvedRows = await db.select().from(submissionsTable).where(eq(submissionsTable.campaignId, campaignId));
+  assert.equal(payableSubmissions(approvedRows).filter((r) => r.xp > 0).length >= 1, true);
+  // The owner can still change their own decision while it is live, until an admin settles one.
+  const second = await up("did:privy:creator", png(11));
+  const sentTwo = await submit("did:privy:creator", { link: "https://x.com/Creator_One/status/1700000000004", postProofId: second.body.id, walletAddress: WALLET });
+  assert.equal(sentTwo.status, 201);
+  assert.equal((await review("did:privy:owner", sentTwo.body.id, { decision: "approve", xp: 80 })).body.xp, 80);
+  assert.equal((await review("did:privy:owner", sentTwo.body.id, { decision: "reject", note: "On second look, off topic" })).body.reviewStatus, "rejected");
+  // Reviews stop once the campaign is past its live stage.
+  await db.update(campaignsTable).set({ rewardStatus: "swapped" }).where(eq(campaignsTable.id, campaignId));
+  assert.equal((await review("did:privy:owner", sentTwo.body.id, { decision: "approve", xp: 10 })).body.code, "review_closed");
+  await db.update(campaignsTable).set({ rewardStatus: "draft" }).where(eq(campaignsTable.id, campaignId));
 
   // A storage failure is reported clearly (not a bare 500) and leaves nothing half-saved.
   const keep = { ...process.env };

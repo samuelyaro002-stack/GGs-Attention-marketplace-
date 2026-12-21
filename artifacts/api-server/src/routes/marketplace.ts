@@ -75,6 +75,7 @@ import {
 import {
   getFundingEligibility,
   rewardEligibilityError,
+  payableSubmissions,
 } from "../reward-eligibility";
 import {
   verifyClaim,
@@ -739,7 +740,7 @@ router.get(
     const submissions = await getSubmissions(campaign.id);
     res.json(
       GetCampaignLeaderboardResponse.parse(
-        await leaderboardFor(campaign, submissions),
+        await leaderboardFor(campaign, payableSubmissions(submissions)),
       ),
     );
   },

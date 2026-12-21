@@ -75,3 +75,7 @@ export function getFundingEligibility(
   const reason = rewardEligibilityError(submissions);
   return { eligible: reason === null, reason };
 }
+/** Proof submissions are paid and ranked only once approved. Older demo rows were always payable. */
+export function payableSubmissions<T extends { reviewStatus?: string | null }>(submissions: T[]): T[] {
+  return submissions.filter((row) => !row.reviewStatus || row.reviewStatus === "legacy" || row.reviewStatus === "approved");
+}

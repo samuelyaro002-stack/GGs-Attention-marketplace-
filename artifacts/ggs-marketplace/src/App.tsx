@@ -85,6 +85,9 @@ import { BrandAbout, BrandHome } from '@/pages/brand-site';
 import JoinPage from '@/pages/join';
 import SubmitProof from '@/pages/submit-proof';
 import AdminProjectsPage from '@/pages/admin-projects';
+import ReviewPage from '@/pages/review';
+import { ClipboardCheck } from 'lucide-react';
+import { useReviewQueue } from '@/lib/reviews';
 import { AccountControls, AccountPage, AccountRequired, AuthCacheInvalidator, GGAuthProvider, SignInPage, SignUpPage, UserPortal, basePath } from '@/components/auth';
 import {
   CLAIM_WINDOW_SECONDS,
@@ -159,6 +162,9 @@ function Shell({ children }: { children: ReactNode }) {
   }, []);
   const { isSignedIn, user } = useGGAuth();
   const account = useGetCurrentUser({ query: { enabled: Boolean(isSignedIn), queryKey: getGetCurrentUserQueryKey() } });
+  const reviewQueue = useReviewQueue(isSignedIn ? user?.id : undefined);
+  const waitingToReview = (reviewQueue.data?.campaigns ?? []).reduce((sum, c) => sum + c.waiting, 0) + (reviewQueue.data?.disputes ?? []).reduce((sum, d) => sum + d.disputed, 0);
+  const canReview = Boolean(reviewQueue.data && (reviewQueue.data.campaigns.length > 0 || reviewQueue.data.disputes.length > 0));
   const nav = [
     { href: '/overview', label: t('pages.overview'), testId: 'overview', icon: LayoutDashboard },
     { href: '/projects', label: t('pages.projects'), testId: 'projects', icon: BriefcaseBusiness },
@@ -166,6 +172,7 @@ function Shell({ children }: { children: ReactNode }) {
     { href: '/leaderboard', label: t('pages.leaderboard'), testId: 'leaderboard', icon: Trophy },
     { href: '/daily-g', label: t('pages.daily'), testId: 'daily g$', icon: CircleDollarSign },
     ...(isSignedIn ? [{ href: '/account', label: t('pages.account'), testId: 'account', icon: UserRound }] : []),
+    ...(canReview ? [{ href: '/review', label: waitingToReview > 0 ? `${t('review.nav', 'Review')} (${waitingToReview})` : t('review.nav', 'Review'), testId: 'review', icon: ClipboardCheck }] : []),
     ...(isSignedIn && account.data?.id === user?.id && account.data?.isAdmin ? [{ href: '/admin/payouts', label: t('pagesExtra.payouts'), testId: 'payouts', icon: CircleDollarSign }] : []),
   ];
   return (
@@ -1037,6 +1044,7 @@ function Router() {
             <Route path="/projects" component={Projects} />
             <Route path="/join" component={JoinPage} />
             <Route path="/admin/projects" component={AdminProjectsPage} />
+            <Route path="/review" component={ReviewPage} />
             <Route path="/admin/payouts" component={CeloAdminDashboard} />
             <Route path="/creators"><AccountRequired><Creators /></AccountRequired></Route>
             <Route path="/leaderboard" component={Leaderboard} />

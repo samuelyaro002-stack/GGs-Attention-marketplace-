@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { useGGAuth } from '@/components/auth';
 import { apiMessage, useMyProfiles } from '@/lib/profiles';
 import { connectWallet } from '@/lib/reward-pool';
+import { useDisputeSubmission } from '@/lib/reviews';
 import { compressScreenshot, useMyProofSubmissions, useSubmitProof, useUploadProof } from '@/lib/proofs';
 
 const field = 'mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm';
@@ -39,6 +40,10 @@ export default function SubmitProof() {
   const mine = useMyProofSubmissions(user?.id);
   const upload = useUploadProof();
   const submit = useSubmitProof(user?.id);
+  const dispute = useDisputeSubmission(user?.id);
+  const [disputing, setDisputing] = useState<number | null>(null);
+  const [disputeText, setDisputeText] = useState('');
+  const [disputeError, setDisputeError] = useState('');
   const open = useMemo(() => (campaigns.data ?? []).filter((c) => c.rewardStatus === 'draft' || c.rewardStatus === 'funded'), [campaigns.data]);
   const campaignName = useMemo(() => new Map((campaigns.data ?? []).map((c) => [c.id, c.name])), [campaigns.data]);
   const [campaignId, setCampaignId] = useState(0);
@@ -96,7 +101,7 @@ export default function SubmitProof() {
     checked: t('proof.statusChecked', 'Checked, waiting for the owner'),
     approved: t('proof.statusApproved', 'Approved'),
     rejected: t('proof.statusRejected', 'Not approved'),
-    disputed: t('proof.statusDisputed', 'In dispute'),
+    disputed: t('proof.statusDisputed', 'In dispute, an admin will decide'),
   };
   return (
     <div className="grid gap-8 lg:grid-cols-[1fr_360px]" data-testid="panel-submit-proof">
@@ -138,6 +143,18 @@ export default function SubmitProof() {
               <span className="block truncate text-xs font-medium">{campaignName.get(row.campaignId) ?? `#${row.campaignId}`}</span>
               <a className="block truncate underline" href={row.link} target="_blank" rel="noreferrer noopener">{row.link.replace('https://x.com/', '')}</a>
               <span className="text-xs text-muted-foreground">{statusText[row.reviewStatus] ?? row.reviewStatus}{row.reviewStatus === 'approved' ? ` · ${row.xp} XP` : ''}</span>
+              {row.reviewStatus === 'rejected' && row.reviewNote && <span className="mt-1 block text-xs">{t('proof.ownerSaid', 'Owner said:')} {row.reviewNote}</span>}
+              {row.canDispute && disputing !== row.id && <button type="button" className="mt-1 block text-xs text-primary underline" onClick={() => { setDisputing(row.id); setDisputeText(''); setDisputeError(''); }} data-testid={`button-dispute-${row.id}`}>{t('proof.dispute', 'Dispute this')}</button>}
+              {disputing === row.id && (
+                <span className="mt-2 block space-y-2">
+                  <textarea className={`${field} text-xs`} rows={3} maxLength={500} value={disputeText} onChange={(e) => setDisputeText(e.target.value)} placeholder={t('proof.disputePlaceholder', 'Why should this be approved?')} data-testid={`input-dispute-${row.id}`} />
+                  <span className="flex gap-2">
+                    <Button type="button" size="sm" disabled={dispute.isPending} onClick={async () => { setDisputeError(''); try { await dispute.mutateAsync({ submissionId: row.id, note: disputeText }); setDisputing(null); } catch (e) { setDisputeError(apiMessage(e, t('profiles.tryAgain', 'Something went wrong. Try again.'))); } }}>{t('proof.sendDispute', 'Send to admin')}</Button>
+                    <Button type="button" size="sm" variant="outline" onClick={() => setDisputing(null)}>{t('proof.cancel', 'Cancel')}</Button>
+                  </span>
+                  {disputeError && <span role="alert" className="block text-xs text-destructive">{disputeError}</span>}
+                </span>
+              )}
             </li>
           ))}
         </ul>

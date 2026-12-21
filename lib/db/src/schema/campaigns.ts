@@ -95,6 +95,11 @@ export const submissionsTable = pgTable("submissions", {
   creatorUserId: text("creator_user_id"),
   reviewStatus: text("review_status").notNull().default("legacy"),
   postId: text("post_id"),
+  // Review trail for proof submissions: the owner's decision, an optional dispute, and who decided last.
+  reviewNote: text("review_note"),
+  disputeNote: text("dispute_note"),
+  reviewedBy: text("reviewed_by"),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),

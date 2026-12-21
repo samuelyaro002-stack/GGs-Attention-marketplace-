@@ -147,6 +147,7 @@ app.use(
 );
 app.use("/api/campaigns/:campaignId/proofs", proofLimiter);
 app.use("/api/campaigns/:campaignId/proof-submissions", submissionLimiter);
+app.use("/api/submissions/:submissionId", submissionLimiter);
 app.use(
   "/api/campaigns/:campaignId/reward-pool",
   adminLimiter,

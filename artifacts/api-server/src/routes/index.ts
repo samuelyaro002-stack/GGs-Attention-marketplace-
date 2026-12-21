@@ -5,6 +5,7 @@ import marketplaceRouter from "./marketplace";
 import celoRewardPoolRouter from "./celo-reward-pool";
 import profilesRouter from "./profiles";
 import proofsRouter from "./proofs";
+import reviewsRouter from "./reviews";
 
 const router: IRouter = Router();
 
@@ -12,6 +13,7 @@ router.use(healthRouter);
 router.use(authRouter);
 router.use(profilesRouter);
 router.use(proofsRouter);
+router.use(reviewsRouter);
 router.use(marketplaceRouter);
 router.use(celoRewardPoolRouter);
 

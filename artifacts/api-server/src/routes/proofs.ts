@@ -3,7 +3,7 @@ import express, { Router, type IRouter, type NextFunction, type Request, type Re
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, campaignsTable, profilesTable, submissionProofsTable, submissionsTable } from "@workspace/db";
 import { logger } from "../lib/logger";
-import { cleanObject, requireAuth } from "../middlewares/security";
+import { cleanObject, isAdminUser, requireAuth } from "../middlewares/security";
 import { inspectImage, MAX_PROOF_BYTES, parseXPostLink } from "../proof-image";
 import { createProofStorage, newProofKey, type ProofStorage } from "../proof-storage";
 import { normalizeNonzeroWalletAddress } from "../reward-eligibility";
@@ -142,13 +142,16 @@ export function createProofsRouter(
       return;
     }
     const [row] = await db
-      .select({ proof: submissionProofsTable, ownerUserId: campaignsTable.ownerUserId })
+      .select({ proof: submissionProofsTable, ownerUserId: campaignsTable.ownerUserId, reviewStatus: submissionsTable.reviewStatus })
       .from(submissionProofsTable)
       .innerJoin(campaignsTable, eq(campaignsTable.id, submissionProofsTable.campaignId))
+      .leftJoin(submissionsTable, eq(submissionsTable.id, submissionProofsTable.submissionId))
       .where(eq(submissionProofsTable.id, proofId))
       .limit(1);
     const userId = userIdOf(req);
-    if (!row || (row.proof.creatorUserId !== userId && row.ownerUserId !== userId)) {
+    // Admins see a screenshot only while its submission is in dispute.
+    const adminForDispute = isAdminUser(userId) && row?.reviewStatus === "disputed";
+    if (!row || (row.proof.creatorUserId !== userId && row.ownerUserId !== userId && !adminForDispute)) {
       res.status(404).json({ error: "Proof not found" });
       return;
     }
@@ -244,13 +247,18 @@ export function createProofsRouter(
   /** The signed-in creator's own proof submissions, newest first. */
   router.get("/me/proof-submissions", authenticate, async (req, res): Promise<void> => {
     const rows = await db
-      .select({ id: submissionsTable.id, campaignId: submissionsTable.campaignId, link: submissionsTable.link, walletAddress: submissionsTable.walletAddress, reviewStatus: submissionsTable.reviewStatus, xp: submissionsTable.xp, createdAt: submissionsTable.createdAt })
+      .select({ id: submissionsTable.id, campaignId: submissionsTable.campaignId, link: submissionsTable.link, walletAddress: submissionsTable.walletAddress, reviewStatus: submissionsTable.reviewStatus, xp: submissionsTable.xp, createdAt: submissionsTable.createdAt, reviewNote: submissionsTable.reviewNote, disputeNote: submissionsTable.disputeNote, reviewedBy: submissionsTable.reviewedBy, ownerUserId: campaignsTable.ownerUserId, campaignStatus: campaignsTable.rewardStatus })
       .from(submissionsTable)
+      .innerJoin(campaignsTable, eq(campaignsTable.id, submissionsTable.campaignId))
       .where(eq(submissionsTable.creatorUserId, userIdOf(req)))
       .orderBy(desc(submissionsTable.createdAt))
       .limit(100);
     res.setHeader("Cache-Control", "private, no-store");
-    res.json(rows);
+    res.json(rows.map(({ reviewedBy, ownerUserId, campaignStatus, ...row }) => ({
+      ...row,
+      // A rejection by the owner can be disputed once, while the campaign is still live.
+      canDispute: row.reviewStatus === "rejected" && Boolean(ownerUserId) && reviewedBy === ownerUserId && (campaignStatus === "draft" || campaignStatus === "funded"),
+    })));
   });
 
   router.use((error: { type?: string }, _req: Request, res: Response, next: NextFunction) => {

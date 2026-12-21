@@ -8,7 +8,8 @@ import {
   CeloVerificationError, celoConfigForNetwork, celoNetworkIdForChainId,
   celoPublicClientForNetwork, selectedCeloNetworkId, type CeloNetworkId,
 } from "./celo-reward-verification";
-import { normalizeNonzeroWalletAddress } from "./reward-eligibility";
+import { normalizeNonzeroWalletAddress, payableSubmissions } from "./reward-eligibility";
+export { payableSubmissions };
 
 const same = (a: string | null | undefined, b: string | null | undefined) =>
   Boolean(a && b && a.toLowerCase() === b.toLowerCase());
@@ -72,11 +73,6 @@ export async function hydrateCeloBalances(campaign: Campaign) {
   return { ...campaign, amountDepositedRaw: state[1].toString(),
     protocolFeeRaw: state[2].toString(), celoPoolRaw: state[3].toString(),
     celoDistributedRaw: state[4].toString(), celoRemainingRaw: (state[3] - state[4]).toString() };
-}
-
-/** Proof submissions are paid only once approved. Older demo rows were always payable. */
-export function payableSubmissions<T extends { reviewStatus?: string | null }>(submissions: T[]): T[] {
-  return submissions.filter((row) => !row.reviewStatus || row.reviewStatus === "legacy" || row.reviewStatus === "approved");
 }
 
 export function xpAllocations(pool: bigint, submissions: Submission[]) {
