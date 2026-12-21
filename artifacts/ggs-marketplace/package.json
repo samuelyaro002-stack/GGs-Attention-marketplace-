@@ -4,10 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --config vite.config.ts --host 0.0.0.0",
-    "build": "vite build --config vite.config.ts",
+    "dev": "node scripts/copy-ocr.mjs && vite --config vite.config.ts --host 0.0.0.0",
+    "build": "node scripts/copy-ocr.mjs && vite build --config vite.config.ts",
     "serve": "vite preview --config vite.config.ts --host 0.0.0.0",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test:ocr": "tsx --test src/lib/ocr-parse.test.mjs",
     "test:campaign-launch": "tsx --test src/lib/campaign-launch-flow.test.mjs src/lib/celo-funding-guard.test.mjs src/lib/campaign-launch-keyboard.test.mjs"
   },
   "devDependencies": {
@@ -47,6 +48,7 @@
     "@tailwindcss/typography": "^0.5.15",
     "@tailwindcss/vite": "catalog:",
     "@tanstack/react-query": "catalog:",
+    "@tesseract.js-data/eng": "1.0.0",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
@@ -84,6 +86,7 @@
   "dependencies": {
     "@stripe/stripe-js": "^1.54.2",
     "i18next": "^26.5.11",
-    "react-i18next": "^17.1.9"
+    "react-i18next": "^17.1.9",
+    "tesseract.js": "5.1.1"
   }
 }

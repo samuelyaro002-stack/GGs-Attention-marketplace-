@@ -64,3 +64,4 @@ attached_assets/
 
 # Large media lives outside git
 *.mp4
+artifacts/ggs-marketplace/public/ocr/

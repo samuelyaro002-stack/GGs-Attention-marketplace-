@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'wouter';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, Check, ExternalLink, X } from 'lucide-react';
+import { AlertTriangle, Check, ExternalLink, ScanText, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useGGAuth } from '@/components/auth';
 import { apiMessage } from '@/lib/profiles';
 import { useCampaignReview, useProofImage, useReviewDecision, useReviewQueue, useScorePreview, type ReviewItem } from '@/lib/reviews';
 import type { PostMetrics } from '@/lib/proofs';
+import { readProofNumbers, type ReadResult } from '@/lib/ocr';
 
 const box = 'rounded-[1.2rem] border border-border bg-card';
 const input = 'w-full rounded-xl border border-border bg-background px-3 py-2 text-sm';
@@ -70,6 +71,19 @@ function ReviewCard({ item, role, canDecide, userId }: { item: ReviewItem; role:
   const counts = METRICS.map((m) => asCount(nums[m.key]));
   const metrics = counts.some((n) => n === null) ? null : (Object.fromEntries(METRICS.map((m, i) => [m.key, counts[i] as number])) as PostMetrics);
   const settledMetrics = useDebounced(metrics);
+  const readable = item.proofs.find((p) => p.kind === 'analytics') ?? item.proofs.find((p) => p.kind === 'post');
+  const [reader, setReader] = useState<{ state: 'idle' | 'working' | 'done' | 'error'; percent: number; loading: boolean; result?: ReadResult }>({ state: 'idle', percent: 0, loading: true });
+  const runReader = async () => {
+    if (!readable) return;
+    setReader({ state: 'working', percent: 0, loading: true });
+    try {
+      const result = await readProofNumbers(readable.id, (st) => setReader((r) => (r.state === 'working' ? { ...r, percent: st.percent, loading: st.status === 'loading' } : r)));
+      setReader({ state: 'done', percent: 100, loading: false, result });
+    } catch { setReader({ state: 'error', percent: 0, loading: false }); }
+  };
+  const readValues = METRICS.flatMap((m) => { const v = reader.result?.metrics[m.key]; return v === undefined ? [] : [{ ...m, read: v, typed: item.metrics[m.key] }]; });
+  const differs = (a: number, b: number) => Math.abs(a - b) > Math.max(2, Math.round(b * 0.05));
+  const applyReadNumbers = () => setNums((current) => ({ ...current, ...Object.fromEntries(readValues.map((v) => [v.key, String(v.read)])) }));
   const preview = useScorePreview(item.id, settledMetrics, quality, mayAct);
   const changed = METRICS.filter((m) => nums[m.key] !== String(item.metrics[m.key]));
   const act = async (decision: 'approve' | 'reject') => {
@@ -112,6 +126,39 @@ function ReviewCard({ item, role, canDecide, userId }: { item: ReviewItem; role:
                 </label>
               ))}
             </div>
+            {readable && (
+              <div className="mt-3 rounded-xl border border-dashed border-border p-3" data-testid={`ocr-panel-${item.id}`}>
+                <div className="flex flex-wrap items-center gap-3">
+                  <Button type="button" size="sm" variant="outline" disabled={reader.state === 'working'} onClick={() => void runReader()} data-testid={`button-read-${item.id}`}>
+                    <ScanText size={14} aria-hidden="true" /> {reader.state === 'working' ? (reader.loading ? t('review.readerLoading', 'Loading the reader…') : t('review.readerReading', 'Reading… {{percent}}%', { percent: reader.percent })) : t('review.readButton', 'Read numbers from the screenshot')}
+                  </Button>
+                  <p className="text-xs text-muted-foreground">{t('review.readHint', 'Free, and it runs in your browser. The screenshot is not sent anywhere. The first use downloads about 7 MB.')}</p>
+                </div>
+                {reader.state === 'error' && <p role="alert" className="mt-2 text-xs text-destructive">{t('review.readFailed', 'Could not read this screenshot. Enter the numbers by hand.')}</p>}
+                {reader.state === 'done' && readValues.length === 0 && <p className="mt-2 text-xs text-muted-foreground">{t('review.readNone', 'No labelled numbers found. This works best on the analytics screenshot. Enter the numbers by hand.')}</p>}
+                {reader.state === 'done' && readValues.length > 0 && (
+                  <div className="mt-3" aria-live="polite">
+                    <table className="w-full text-xs">
+                      <thead><tr className="text-left text-muted-foreground"><th className="py-1 font-medium">{t('review.readCol', 'Number')}</th><th className="py-1 font-medium">{t('review.readRead', 'Read')}</th><th className="py-1 font-medium">{t('review.readTyped', 'Creator typed')}</th><th /></tr></thead>
+                      <tbody>
+                        {readValues.map((v) => (
+                          <tr key={v.key} className="border-t border-border">
+                            <td className="py-1">{t(v.label, v.fallback)}</td>
+                            <td className="py-1 font-mono">{v.read.toLocaleString()}</td>
+                            <td className="py-1 font-mono">{v.typed.toLocaleString()}</td>
+                            <td className="py-1 text-right">{differs(v.read, v.typed) ? <span className="text-amber-700 dark:text-amber-300">{t('review.readDiffers', 'Differs')}</span> : <span className="text-muted-foreground">{t('review.readMatches', 'Matches')}</span>}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    <div className="mt-2 flex flex-wrap items-center gap-3">
+                      <Button type="button" size="sm" variant="outline" onClick={applyReadNumbers} data-testid={`button-use-read-${item.id}`}>{t('review.useRead', 'Use the numbers it read')}</Button>
+                      <p className="text-xs text-muted-foreground">{t('review.readWarn', 'Automatic reading can be wrong. Compare with the image before you approve.')}</p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
             {changed.length > 0 && <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">{t('review.edited', 'You changed {{count}} of the creator numbers.', { count: changed.length })}</p>}
           </fieldset>
           <fieldset>
