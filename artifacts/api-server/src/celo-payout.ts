@@ -200,7 +200,11 @@ function proportionalSubmissionAmounts(submissions: Submission[],
   return amounts;
 }
 
-export async function verifyCeloFundingV3(txHash: string, campaignId: number) {
+/**
+ * `notBefore` is set for campaign owners: the funding transaction must have been mined after the
+ * campaign was created, so an owner cannot attach a pool that someone else funded earlier.
+ */
+export async function verifyCeloFundingV3(txHash: string, campaignId: number, notBefore?: Date) {
   check(/^0x[a-f0-9]{64}$/i.test(txHash) && Number.isSafeInteger(campaignId) && campaignId >= 0 && campaignId <= 2147483647,
     "Invalid funding hash or campaign ID", 400);
   const networkId = selectedCeloNetworkId();
@@ -238,6 +242,8 @@ export async function verifyCeloFundingV3(txHash: string, campaignId: number) {
       "On-chain campaign differs from the transaction", 400);
   }
   check(atFunding[4] === 0n, "Campaign was distributed before funding settled", 400);
+  check(!notBefore || block.timestamp * 1000n >= BigInt(notBefore.getTime()) - 60_000n,
+    "This funding transaction is older than the campaign, so it cannot belong to it", 400);
   return { chainId: config.chainId, contractAddress: address.toLowerCase(), projectWallet: tx.from,
     onchainCampaignId: campaignId, amountDepositedRaw: atFunding[1].toString(),
     protocolFeeRaw: atFunding[2].toString(), celoPoolRaw: atFunding[3].toString(),

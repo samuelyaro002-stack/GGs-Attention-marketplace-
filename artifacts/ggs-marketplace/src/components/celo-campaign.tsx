@@ -1,3 +1,4 @@
+import { useReviewQueue } from '@/lib/reviews';
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useGGAuth } from '@/components/auth';
@@ -45,15 +46,19 @@ export function CeloRewardPoolPanel({ campaign }: { campaign: Campaign }) {
   const client = useQueryClient();
   const account = useGetCurrentUser({ query: { enabled: Boolean(isSignedIn), queryKey: getGetCurrentUserQueryKey() } });
   const admin = isSignedIn && account.data?.id === user?.id && account.data?.isAdmin === true;
+  // The person who launched a campaign can fund it and record its withdrawal. Payouts stay admin only.
+  const reviewQueue = useReviewQueue(isSignedIn ? user?.id : undefined);
+  const owns = Boolean(reviewQueue.data?.campaigns.some((c) => c.id === campaign.id));
+  const canManage = admin || owns;
   useEffect(() => {
-    if (!admin || campaign.rewardStatus !== 'draft' || new URLSearchParams(window.location.search).get('fund') !== '1') return;
+    if (!canManage || campaign.rewardStatus !== 'draft' || new URLSearchParams(window.location.search).get('fund') !== '1') return;
     const timer = window.setTimeout(() => document.getElementById('fund-campaign')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 600);
     return () => window.clearTimeout(timer);
-  }, [admin, campaign.rewardStatus, campaign.id]);
+  }, [canManage, campaign.rewardStatus, campaign.id]);
   const configQuery = useGetCeloRewardPoolConfig({ query: { queryKey: getGetCeloRewardPoolConfigQueryKey(), staleTime: 15_000 } });
   const config = configQuery.data;
   const eligibility = useGetCeloRewardPoolEligibility(campaign.id, {
-    query: { enabled: admin && campaign.rewardStatus === 'draft', staleTime: 15_000, queryKey: getGetCeloRewardPoolEligibilityQueryKey(campaign.id) },
+    query: { enabled: canManage && campaign.rewardStatus === 'draft', staleTime: 15_000, queryKey: getGetCeloRewardPoolEligibilityQueryKey(campaign.id) },
   });
   const funding = useRecordCeloRewardPoolFunding();
   const withdrawal = useRecordCeloRewardPoolRefund();
@@ -119,7 +124,7 @@ export function CeloRewardPoolPanel({ campaign }: { campaign: Campaign }) {
   let gross: bigint | null = null;
   try { gross = deposit.trim() ? parseEther(deposit.trim()) : null; } catch { /* invalid decimal */ }
   const directAmountValid = Boolean(campaign.usdTargetAmount) || (/^(0|[1-9]\d{0,17})(\.\d{1,4})?$/.test(deposit) && Number(deposit) >= 0.1);
-  const canFund = admin && config?.ready && campaign.chainId === config.chainId && eligibility.data?.eligible && !busy &&
+  const canFund = canManage && config?.ready && campaign.chainId === config.chainId && eligibility.data?.eligible && !busy &&
     !pending && gross !== null && gross > 0n && directAmountValid;
   const refreshQuoteForFunding = async () => {
     setError('');
@@ -210,7 +215,7 @@ export function CeloRewardPoolPanel({ campaign }: { campaign: Campaign }) {
     }
   };
   const startWithdrawal = async () => {
-    if (!admin || !config?.ready || campaign.chainId !== config.chainId || !config.contractAddress || !campaign.projectWallet ||
+    if (!canManage || !config?.ready || campaign.chainId !== config.chainId || !config.contractAddress || !campaign.projectWallet ||
         campaign.onchainCampaignId == null || busy || pending) return;
     setBusy(true); setError(''); setMessage(''); setFundingConfirmed(false);
     try {
@@ -260,7 +265,7 @@ export function CeloRewardPoolPanel({ campaign }: { campaign: Campaign }) {
        {configQuery.isLoading && <p className="mt-4 text-xs">{t('celo.checking')}</p>}
        {configQuery.isError && <p className="mt-4 text-xs text-destructive">{t('celo.verifyError')} <button type="button" onClick={() => void configQuery.refetch()} className="underline">{t('celo.retry')}</button></p>}
        {config && !config.ready && <p className="mt-4 text-xs text-destructive" data-testid="status-celo-not-ready">{t('celo.walletDisabled', { reason: config.reason })}</p>}
-       {!admin && <p className="mt-4 text-xs text-muted-foreground">{t('celo.adminOnly')}</p>}
+       {!canManage && <p className="mt-4 text-xs text-muted-foreground">{t('celo.ownerOnly', 'Only the person who launched this campaign can fund it.')}</p>}
       {busy && fundingStage >= 0 && (!pending || pending.kind === 'funding') && <div className="mt-4" role="status" aria-label={phase === 'approval' ? t('celo.fundingStep1') : phase === 'funding' ? t('celo.fundingStep2') : t('celo.waiting')} data-testid={`progress-funding-${campaign.id}`}>
         <div className="mb-2 text-[11px] text-muted-foreground">{phase === 'approval' ? t('celo.approveStep') : phase === 'funding' ? t('celo.fundStep') : t('celo.waitingReceipt')}</div>
         <div className="grid grid-cols-2 gap-1" aria-hidden="true">{[0, 1].map(index => <span key={index} className="funding-step-bar"><span style={{ transform: `scaleX(${index < fundingStage ? 1 : index === fundingStage ? .5 : 0})` }} /></span>)}</div>
@@ -269,7 +274,7 @@ export function CeloRewardPoolPanel({ campaign }: { campaign: Campaign }) {
           {t('celo.pending')} <a href={explorer(pending.txHash, config?.explorerUrl ?? 'https://celo-sepolia.blockscout.com')} target="_blank" rel="noreferrer" className="text-primary underline">{t('celo.viewTransaction')}</a>
          <Button type="button" variant="outline" className="mt-2 block" disabled={busy} onClick={() => void sync(pending)} data-testid="button-retry-celo-sync">{t('celo.retrySync')}</Button>
       </div>}
-      {admin && campaign.rewardStatus === 'draft' && !pending && <div className="mt-5" id="fund-campaign">
+      {canManage && campaign.rewardStatus === 'draft' && !pending && <div className="mt-5" id="fund-campaign">
         <div className="mb-4 rounded-sm border border-primary/30 bg-card/80 p-4 text-xs leading-5" data-testid="panel-fund-guide">
           <p className="font-semibold">{t('celo.guideTitle', 'How to fund this campaign')}</p>
           <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-muted-foreground">
@@ -304,10 +309,13 @@ export function CeloRewardPoolPanel({ campaign }: { campaign: Campaign }) {
         </Button>
         {approvalHash && <p className="mt-2 text-xs">{t('celo.approvalSubmitted')} <a href={explorer(approvalHash, config?.explorerUrl ?? 'https://celo-sepolia.blockscout.com')} target="_blank" rel="noreferrer" className="text-primary underline">{t('celo.viewTransaction')}</a></p>}
       </div>}
+      {owns && !admin && campaign.rewardStatus !== 'draft' && <p className="mt-5 text-xs text-muted-foreground" data-testid="text-owner-payout-note">
+         {t('celo.ownerPayoutNote', 'Your campaign is funded. Review the proofs on the Review page. The GG team runs the payout once reviews are done.')} <a href="/review" className="text-primary underline">{t('celo.reviewLink', 'Open Review')}</a>
+      </p>}
       {admin && campaign.rewardStatus !== 'draft' && <p className="mt-5 text-xs">
          {t('celo.payoutSource')} <a href="/admin/payouts" className="text-primary underline">{t('celo.payoutPage')}</a>.
       </p>}
-      {admin && expired && BigInt(campaign.celoRemainingRaw) > 0n && campaign.rewardStatus !== 'closed' && campaign.rewardStatus !== 'draft' &&
+      {canManage && expired && BigInt(campaign.celoRemainingRaw) > 0n && campaign.rewardStatus !== 'closed' && campaign.rewardStatus !== 'draft' &&
         campaign.contractAddress?.toLowerCase() === config?.contractAddress?.toLowerCase() && !pending &&
         <Button className="mt-3" variant="outline" onClick={() => void startWithdrawal()} disabled={busy || !config?.ready} data-testid="button-refund-celo">
            {t('celo.withdraw')} <ArrowUpRight size={15} />

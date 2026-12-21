@@ -102,3 +102,17 @@ export function reviewRight(
   if (isAdmin && isDisputed) return "admin-dispute";
   return null;
 }
+
+/**
+ * Who may record funding or a withdrawal for a campaign.
+ * The person who launched it, or an admin. Payouts are different: only an admin runs those.
+ */
+export function fundingRight(
+  userId: string,
+  campaignOwnerUserId: string | null | undefined,
+  isAdmin: boolean,
+): "admin" | "owner" | null {
+  if (isAdmin) return "admin";
+  if (campaignOwnerUserId && userId === campaignOwnerUserId) return "owner";
+  return null;
+}

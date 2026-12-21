@@ -1,4 +1,4 @@
-import { Router, type IRouter, type Request, type Response } from "express";
+import { Router, type IRouter, type NextFunction, type Request, type Response } from "express";
 import { eq } from "drizzle-orm";
 import { db, campaignsTable, submissionsTable, type Campaign } from "@workspace/db";
 import {
@@ -8,14 +8,14 @@ import {
   RecordCeloRewardPoolRefundBody, RecordCeloRewardPoolRefundResponse,
 } from "@workspace/api-zod";
 import { serializeCampaign } from "./marketplace";
-import { cleanObject, requireAdmin, requireAuth } from "../middlewares/security";
+import { cleanObject, isAdminUser, requireAdmin, requireAuth } from "../middlewares/security";
+import { fundingRight } from "../profiles";
 import { rewardEligibilityError } from "../reward-eligibility";
 import { selectedCeloChainId, CeloVerificationError } from "../celo-reward-verification";
 import {
   payoutPreview, celoConfigV3 as celoConfig, verifyCeloFundingV3, verifyCeloPayout, verifyCeloRefundV3,
 } from "../celo-payout";
 
-const router: IRouter = Router();
 const base = "/campaigns/:campaignId/celo-reward-pool";
 
 function fail(res: Response, error: unknown) {
@@ -43,10 +43,24 @@ const fundingState = (campaign: Campaign) =>
   campaign.rewardStatus === "draft" && !campaign.contractAddress &&
   campaign.onchainCampaignId === null && !campaign.projectWallet && !campaign.requireIdentity;
 
+export function createCeloRewardPoolRouter(
+  authenticate: (req: Request, res: Response, next: NextFunction) => unknown = requireAuth,
+  deps: { verifyFunding?: typeof verifyCeloFundingV3 } = {},
+): IRouter {
+const router: IRouter = Router();
+const verifyFunding = deps.verifyFunding ?? verifyCeloFundingV3;
+const userIdOf = (req: Request) => (req as Request & { userId: string }).userId;
+/** Funding and withdrawal records may be made by the campaign's launcher or an admin. Payouts stay admin only. */
+function requireFundingRight(req: Request, campaign: Campaign): "admin" | "owner" {
+  const right = fundingRight(userIdOf(req), campaign.ownerUserId, isAdminUser(userIdOf(req)));
+  if (!right) throw new CeloVerificationError("Only the person who launched this campaign can fund it.", 403);
+  return right;
+}
+
 router.get("/celo-reward-pool/config", async (_req, res): Promise<void> => {
   res.json(GetCeloRewardPoolConfigResponse.parse(await celoConfig()));
 });
-router.get("/celo-reward-pool/admin/campaigns", requireAuth, requireAdmin, async (_req, res): Promise<void> => {
+router.get("/celo-reward-pool/admin/campaigns", authenticate, requireAdmin, async (_req, res): Promise<void> => {
   try {
     const campaigns = await db.select().from(campaignsTable).where(eq(campaignsTable.rewardAsset, "CELO"));
     const result = await Promise.all(campaigns.map(async campaign =>
@@ -63,11 +77,12 @@ router.get(`${base}/eligibility`, async (req, res): Promise<void> => {
     res.json(GetCeloRewardPoolEligibilityResponse.parse({ eligible: reason === null, reason }));
   } catch (error) { fail(res, error); }
 });
-router.post(`${base}/funding`, requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.post(`${base}/funding`, authenticate, async (req, res): Promise<void> => {
   try {
     const parsed = RecordCeloRewardPoolFundingBody.safeParse(cleanObject(req.body));
     if (!parsed.success) throw new CeloVerificationError("Invalid CELO funding input");
     const found = await campaignFor(req);
+    const right = requireFundingRight(req, found);
     const campaign = await db.transaction(async tx => {
       const [current] = await tx.select().from(campaignsTable)
         .where(eq(campaignsTable.id, found.id)).for("update");
@@ -78,7 +93,7 @@ router.post(`${base}/funding`, requireAuth, requireAdmin, async (req, res): Prom
       const submissions = await tx.select().from(submissionsTable)
         .where(eq(submissionsTable.campaignId, current.id));
       conflict(!rewardEligibilityError(submissions), rewardEligibilityError(submissions) ?? "");
-      const verified = await verifyCeloFundingV3(parsed.data.txHash, parsed.data.onchainCampaignId);
+      const verified = await verifyFunding(parsed.data.txHash, parsed.data.onchainCampaignId, right === "owner" ? current.createdAt : undefined);
       const [updated] = await tx.update(campaignsTable).set(verified)
         .where(eq(campaignsTable.id, current.id)).returning();
       return updated;
@@ -92,7 +107,7 @@ router.post(`${base}/funding`, requireAuth, requireAdmin, async (req, res): Prom
     else fail(res, error);
   }
 });
-router.post(`${base}/payout`, requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.post(`${base}/payout`, authenticate, requireAdmin, async (req, res): Promise<void> => {
   try {
     const parsed = RecordCeloBatchPayoutBody.safeParse(cleanObject(req.body));
     if (!parsed.success) throw new CeloVerificationError("Invalid payout transaction hash");
@@ -117,11 +132,12 @@ router.post(`${base}/payout`, requireAuth, requireAdmin, async (req, res): Promi
     res.json(RecordCeloBatchPayoutResponse.parse(preview));
   } catch (error) { fail(res, error); }
 });
-router.post(`${base}/refund`, requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.post(`${base}/refund`, authenticate, async (req, res): Promise<void> => {
   try {
     const parsed = RecordCeloRewardPoolRefundBody.safeParse(cleanObject(req.body));
     if (!parsed.success) throw new CeloVerificationError("Invalid withdrawal input");
     const found = await campaignFor(req);
+    requireFundingRight(req, found);
     const campaign = await db.transaction(async tx => {
       const [current] = await tx.select().from(campaignsTable)
         .where(eq(campaignsTable.id, found.id)).for("update");
@@ -142,4 +158,7 @@ router.all(`${base}/root`, (_req, res) => { res.status(410).json({ error: "Root 
 router.all(`${base}/claim`, (_req, res) => { res.status(410).json({ error: "CELO now uses admin-run batch payouts." }); });
 router.all(`${base}/claim/:walletAddress`, (_req, res) => { res.status(410).json({ error: "CELO now uses admin-run batch payouts." }); });
 
-export default router;
+return router;
+}
+
+export default createCeloRewardPoolRouter();

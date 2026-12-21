@@ -209,3 +209,10 @@ test("per-submission display does not duplicate an aggregated wallet payout", as
   assert.equal(result.submissions.reduce((sum, row) => sum + BigInt(row.payoutRaw), 0n), 900n);
   assert.equal(result.recipients.length, 2);
 });
+test("an owner cannot attach a funding transaction that is older than their campaign", async () => {
+  reset();
+  const mined = new Date(Number(time) * 1000);
+  assert.equal((await verifyCeloFundingV3(txHash, 7, new Date(mined.getTime() - 3600_000))).onchainCampaignId, 7, "created before funding is fine");
+  reset(); assert.equal((await verifyCeloFundingV3(txHash, 7, new Date(mined.getTime() + 30_000))).onchainCampaignId, 7, "a minute of clock slack is allowed");
+  reset(); await assert.rejects(verifyCeloFundingV3(txHash, 7, new Date(mined.getTime() + 3600_000)), /older than the campaign/);
+});
