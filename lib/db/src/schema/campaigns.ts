@@ -3,6 +3,7 @@ import {
   boolean,
   doublePrecision,
   integer,
+  jsonb,
   pgTable,
   serial,
   text,
@@ -100,6 +101,11 @@ export const submissionsTable = pgTable("submissions", {
   disputeNote: text("dispute_note"),
   reviewedBy: text("reviewed_by"),
   reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  // Numbers behind a proof submission (likes, reposts, replies reuse the columns above) and how its XP was worked out.
+  impressions: integer("impressions"),
+  bookmarks: integer("bookmarks"),
+  quality: integer("quality"),
+  xpBreakdown: jsonb("xp_breakdown"),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),

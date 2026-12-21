@@ -1,11 +1,12 @@
 import { Router, type IRouter, type NextFunction, type Request, type Response } from "express";
-import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { db, campaignsTable, submissionProofsTable, submissionsTable } from "@workspace/db";
 import { cleanObject, isAdminUser, requireAuth } from "../middlewares/security";
 import { reviewRight } from "../profiles";
+import { MAX_POST_XP, baselineOf, parseMetrics, scorePost, weightedEngagement } from "../xp-formula";
 
-/** Largest XP a reviewer can give one post by hand, until the scoring formula replaces manual XP. */
-export const MAX_MANUAL_XP = 10_000;
+/** XP is worked out by the formula in xp-formula.ts. A reviewer sets the numbers and the 1 to 5 rating, never the XP itself. */
+export const MAX_XP = MAX_POST_XP;
 const REVIEWABLE_CAMPAIGN_STATES = new Set(["draft", "funded"]);
 const userIdOf = (req: Request) => (req as Request & { userId: string }).userId;
 const idParam = (value: unknown) => {
@@ -13,6 +14,30 @@ const idParam = (value: unknown) => {
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 };
 const cleanNote = (value: unknown, max = 500) => (typeof value === "string" ? value.trim().slice(0, max) : "");
+
+type Executor = Pick<typeof db, "select">;
+
+/** The creator's own baseline: median weighted engagement of their last approved proof posts, this one excluded. */
+async function baselineFor(executor: Executor, creatorUserId: string | null, excludeSubmissionId: number): Promise<number | null> {
+  if (!creatorUserId) return null;
+  const rows = await executor
+    .select({ likes: submissionsTable.likes, reposts: submissionsTable.reposts, replies: submissionsTable.replies, bookmarks: submissionsTable.bookmarks })
+    .from(submissionsTable)
+    .where(and(
+      eq(submissionsTable.creatorUserId, creatorUserId),
+      eq(submissionsTable.reviewStatus, "approved"),
+      isNotNull(submissionsTable.impressions),
+      ne(submissionsTable.id, excludeSubmissionId),
+    ))
+    .orderBy(desc(submissionsTable.reviewedAt))
+    .limit(5);
+  return baselineOf(rows.map((r) => weightedEngagement({ likes: r.likes, reposts: r.reposts, replies: r.replies, bookmarks: r.bookmarks ?? 0 })));
+}
+
+type Row = typeof submissionsTable.$inferSelect;
+const currentMetrics = (row: Row) => ({
+  impressions: row.impressions ?? 0, likes: row.likes, reposts: row.reposts, replies: row.replies, bookmarks: row.bookmarks ?? 0,
+});
 
 /**
  * Review of proof submissions.
@@ -86,7 +111,7 @@ export function createReviewsRouter(
       campaign: { id: campaign.id, name: campaign.name, rewardStatus: campaign.rewardStatus },
       role: isOwner ? "owner" : "admin-dispute",
       canDecide: REVIEWABLE_CAMPAIGN_STATES.has(campaign.rewardStatus),
-      maxXp: MAX_MANUAL_XP,
+      maxXp: MAX_XP,
       submissions: rows.map((row) => {
         const mine = proofs.filter((p) => p.submissionId === row.id);
         const flags: string[] = [];
@@ -94,6 +119,7 @@ export function createReviewsRouter(
         if (!mine.some((p) => p.kind === "analytics")) flags.push("no_analytics");
         return {
           id: row.id, handle: row.handle, link: row.link, walletAddress: row.walletAddress, reviewStatus: row.reviewStatus, xp: row.xp,
+          metrics: currentMetrics(row), quality: row.quality, xpBreakdown: row.xpBreakdown,
           reviewNote: row.reviewNote, disputeNote: row.disputeNote, createdAt: row.createdAt, reviewedAt: row.reviewedAt,
           lockedByAdmin: Boolean(row.reviewedBy) && row.reviewedBy !== campaign.ownerUserId,
           proofs: mine.map((p) => ({ id: p.id, kind: p.kind })), flags,
@@ -105,15 +131,15 @@ export function createReviewsRouter(
   /** Approve (with XP) or reject (with a reason). The launcher decides; an admin only settles a dispute. */
   router.post("/submissions/:submissionId/review", authenticate, async (req, res): Promise<void> => {
     const submissionId = idParam(req.params.submissionId);
-    const body = cleanObject(req.body) as { decision?: unknown; xp?: unknown; note?: unknown };
+    const body = cleanObject(req.body) as { decision?: unknown; metrics?: unknown; quality?: unknown; note?: unknown };
     if (!submissionId || (body?.decision !== "approve" && body?.decision !== "reject")) {
       res.status(400).json({ error: "Choose approve or reject.", code: "invalid_review" });
       return;
     }
     const note = cleanNote(body.note);
-    const xp = body.decision === "approve" ? Number(body.xp) : 0;
-    if (body.decision === "approve" && (!Number.isInteger(xp) || xp < 1 || xp > MAX_MANUAL_XP)) {
-      res.status(400).json({ error: `Give between 1 and ${MAX_MANUAL_XP} XP.`, code: "xp_invalid" });
+    const parsed = body.decision === "approve" ? parseMetrics(body.metrics) : null;
+    if (parsed && !parsed.ok) {
+      res.status(400).json({ error: parsed.error, code: parsed.code });
       return;
     }
     if (body.decision === "reject" && note.length < 3) {
@@ -136,13 +162,49 @@ export function createReviewsRouter(
         if (disputed) return { status: 409, body: { error: "The creator disputed this. An admin will decide.", code: "in_dispute" } } as const;
         if (sub.reviewedBy && sub.reviewedBy !== userId) return { status: 409, body: { error: "An admin already settled this one.", code: "locked_by_admin" } } as const;
       }
+      let scoring: Partial<Row> = { xp: 0 };
+      if (parsed?.ok) {
+        const scored = scorePost(parsed.metrics, body.quality, await baselineFor(tx, sub.creatorUserId, sub.id));
+        if (!scored.ok) return { status: 400, body: { error: scored.error, code: scored.code } } as const;
+        if (scored.breakdown.xp < 1) {
+          return { status: 400, body: { error: "These numbers are too low to earn any XP. Check them against the screenshot, or reject the post.", code: "xp_zero" } } as const;
+        }
+        const previous = sub.xpBreakdown as { claimed?: unknown } | null;
+        const m = parsed.metrics;
+        scoring = {
+          xp: scored.breakdown.xp, quality: scored.breakdown.quality,
+          impressions: m.impressions, likes: m.likes, reposts: m.reposts, replies: m.replies, bookmarks: m.bookmarks,
+          xpBreakdown: { ...scored.breakdown, claimed: previous?.claimed ?? currentMetrics(sub) },
+        };
+      }
       const [saved] = await tx.update(submissionsTable)
-        .set({ reviewStatus: body.decision === "approve" ? "approved" : "rejected", xp, reviewNote: note || null, reviewedBy: userId, reviewedAt: new Date() })
+        .set({ ...scoring, reviewStatus: body.decision === "approve" ? "approved" : "rejected", reviewNote: note || null, reviewedBy: userId, reviewedAt: new Date() })
         .where(eq(submissionsTable.id, submissionId))
         .returning();
-      return { status: 200, body: { id: saved.id, reviewStatus: saved.reviewStatus, xp: saved.xp, reviewNote: saved.reviewNote } } as const;
+      return { status: 200, body: { id: saved.id, reviewStatus: saved.reviewStatus, xp: saved.xp, reviewNote: saved.reviewNote, xpBreakdown: saved.xpBreakdown } } as const;
     });
     res.status(result.status).json(result.body);
+  });
+
+  /** Shows what a set of numbers and a rating would score, without saving anything. Same access rule as a review. */
+  router.post("/submissions/:submissionId/score-preview", authenticate, async (req, res): Promise<void> => {
+    const submissionId = idParam(req.params.submissionId);
+    const body = cleanObject(req.body) as { metrics?: unknown; quality?: unknown };
+    if (!submissionId) { res.status(400).json({ error: "Invalid submission" }); return; }
+    const parsed = parseMetrics(body?.metrics);
+    if (!parsed.ok) { res.status(400).json({ error: parsed.error, code: parsed.code }); return; }
+    const userId = userIdOf(req);
+    const [sub] = await db.select().from(submissionsTable).where(eq(submissionsTable.id, submissionId)).limit(1);
+    if (!sub || sub.reviewStatus === "legacy") { res.status(404).json({ error: "Submission not found" }); return; }
+    const [campaign] = await db.select().from(campaignsTable).where(eq(campaignsTable.id, sub.campaignId)).limit(1);
+    if (!campaign || !reviewRight(userId, campaign.ownerUserId, isAdminUser(userId), sub.reviewStatus === "disputed")) {
+      res.status(403).json({ error: "Only the person who launched this campaign can review its proofs.", code: "not_reviewer" });
+      return;
+    }
+    const scored = scorePost(parsed.metrics, body.quality, await baselineFor(db, sub.creatorUserId, sub.id));
+    if (!scored.ok) { res.status(400).json({ error: scored.error, code: scored.code }); return; }
+    res.setHeader("Cache-Control", "private, no-store");
+    res.json(scored.breakdown);
   });
 
   /** The creator disputes a rejection. It can be done once; an admin's answer is final. */

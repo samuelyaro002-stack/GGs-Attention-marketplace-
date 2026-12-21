@@ -5,7 +5,8 @@ import { AlertTriangle, Check, ExternalLink, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useGGAuth } from '@/components/auth';
 import { apiMessage } from '@/lib/profiles';
-import { useCampaignReview, useProofImage, useReviewDecision, useReviewQueue, type ReviewItem } from '@/lib/reviews';
+import { useCampaignReview, useProofImage, useReviewDecision, useReviewQueue, useScorePreview, type ReviewItem } from '@/lib/reviews';
+import type { PostMetrics } from '@/lib/proofs';
 
 const box = 'rounded-[1.2rem] border border-border bg-card';
 const input = 'w-full rounded-xl border border-border bg-background px-3 py-2 text-sm';
@@ -21,10 +22,36 @@ function Shot({ id, label }: { id: number; label: string }) {
   );
 }
 
-function ReviewCard({ item, role, canDecide, maxXp, userId }: { item: ReviewItem; role: 'owner' | 'admin-dispute'; canDecide: boolean; maxXp: number; userId?: string }) {
+const METRICS: Array<{ key: keyof PostMetrics; label: string; fallback: string }> = [
+  { key: 'impressions', label: 'review.metricViews', fallback: 'Views' },
+  { key: 'likes', label: 'review.metricLikes', fallback: 'Likes' },
+  { key: 'reposts', label: 'review.metricReposts', fallback: 'Reposts' },
+  { key: 'replies', label: 'review.metricReplies', fallback: 'Replies' },
+  { key: 'bookmarks', label: 'review.metricBookmarks', fallback: 'Bookmarks' },
+];
+const QUALITY = [
+  { value: 1, label: 'review.q1', fallback: 'Off brief' },
+  { value: 2, label: 'review.q2', fallback: 'Weak fit' },
+  { value: 3, label: 'review.q3', fallback: 'Good' },
+  { value: 4, label: 'review.q4', fallback: 'Strong' },
+  { value: 5, label: 'review.q5', fallback: 'Excellent' },
+];
+const asCount = (value: string) => (/^\d{1,10}$/.test(value.trim()) ? Number(value.trim()) : null);
+
+function useDebounced<T>(value: T, ms = 350): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => { const id = window.setTimeout(() => setSettled(value), ms); return () => window.clearTimeout(id); }, [value, ms]);
+  return settled;
+}
+
+function ReviewCard({ item, role, canDecide, userId }: { item: ReviewItem; role: 'owner' | 'admin-dispute'; canDecide: boolean; userId?: string }) {
   const { t } = useTranslation();
   const decide = useReviewDecision(userId);
-  const [xp, setXp] = useState(String(item.xp > 0 ? item.xp : 100));
+  const [nums, setNums] = useState<Record<keyof PostMetrics, string>>(() => ({
+    impressions: String(item.metrics.impressions), likes: String(item.metrics.likes), reposts: String(item.metrics.reposts),
+    replies: String(item.metrics.replies), bookmarks: String(item.metrics.bookmarks),
+  }));
+  const [quality, setQuality] = useState(item.quality ?? 3);
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
   const disputed = item.reviewStatus === 'disputed';
@@ -40,10 +67,16 @@ function ReviewCard({ item, role, canDecide, maxXp, userId }: { item: ReviewItem
     image_used_elsewhere: t('review.flagReused', 'This screenshot was also used in another campaign. Look closely.'),
     no_analytics: t('review.flagNoAnalytics', 'No analytics screenshot, so the views are not shown.'),
   };
+  const counts = METRICS.map((m) => asCount(nums[m.key]));
+  const metrics = counts.some((n) => n === null) ? null : (Object.fromEntries(METRICS.map((m, i) => [m.key, counts[i] as number])) as PostMetrics);
+  const settledMetrics = useDebounced(metrics);
+  const preview = useScorePreview(item.id, settledMetrics, quality, mayAct);
+  const changed = METRICS.filter((m) => nums[m.key] !== String(item.metrics[m.key]));
   const act = async (decision: 'approve' | 'reject') => {
     setError('');
+    if (decision === 'approve' && !metrics) { setError(t('review.needNumbers', 'Fill in all five numbers.')); return; }
     try {
-      await decide.mutateAsync({ submissionId: item.id, decision, xp: decision === 'approve' ? Number(xp) : undefined, note: note.trim() || undefined });
+      await decide.mutateAsync({ submissionId: item.id, decision, metrics: decision === 'approve' ? (metrics ?? undefined) : undefined, quality: decision === 'approve' ? quality : undefined, note: note.trim() || undefined });
       setNote('');
     } catch (e) { setError(apiMessage(e, t('profiles.tryAgain', 'Something went wrong. Try again.'))); }
   };
@@ -68,18 +101,50 @@ function ReviewCard({ item, role, canDecide, maxXp, userId }: { item: ReviewItem
       {item.reviewNote && <p className="mt-3 text-sm text-muted-foreground"><span className="font-medium text-foreground">{t('review.note', 'Note:')}</span> {item.reviewNote}</p>}
       {item.lockedByAdmin && <p className="mt-3 text-xs text-muted-foreground">{t('review.locked', 'An admin settled this one, so it cannot be changed.')}</p>}
       {mayAct && (
-        <div className="mt-4 grid gap-3 border-t border-border pt-4 sm:grid-cols-[140px_1fr]">
-          <label className="text-xs font-medium">{t('review.xp', 'XP to give')}
-            <input className={`${input} mt-1`} type="number" min={1} max={maxXp} step={1} value={xp} onChange={(e) => setXp(e.target.value)} data-testid={`input-xp-${item.id}`} />
-          </label>
+        <div className="mt-4 grid gap-4 border-t border-border pt-4">
+          <fieldset>
+            <legend className="text-xs font-medium">{t('review.numbers', 'Numbers on the screenshot')}</legend>
+            <p className="mt-0.5 text-xs text-muted-foreground">{t('review.numbersHint', 'The creator typed these. Check them against the screenshot and correct any that are wrong.')}</p>
+            <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-5">
+              {METRICS.map((m) => (
+                <label key={m.key} className="text-xs font-medium">{t(m.label, m.fallback)}
+                  <input className={`${input} mt-1 font-mono`} inputMode="numeric" value={nums[m.key]} onChange={(e) => setNums({ ...nums, [m.key]: e.target.value.replace(/[^0-9]/g, '') })} data-testid={`input-metric-${m.key}-${item.id}`} />
+                </label>
+              ))}
+            </div>
+            {changed.length > 0 && <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">{t('review.edited', 'You changed {{count}} of the creator numbers.', { count: changed.length })}</p>}
+          </fieldset>
+          <fieldset>
+            <legend className="text-xs font-medium">{t('review.quality', 'How well did the post match your brief?')}</legend>
+            <div className="mt-2 flex flex-wrap gap-2" role="radiogroup">
+              {QUALITY.map((q) => (
+                <button key={q.value} type="button" role="radio" aria-checked={quality === q.value} onClick={() => setQuality(q.value)} className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${quality === q.value ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background hover:border-foreground/40'}`} data-testid={`button-quality-${q.value}-${item.id}`}>{q.value} · {t(q.label, q.fallback)}</button>
+              ))}
+            </div>
+          </fieldset>
+          <div className="rounded-xl bg-secondary/40 p-3 text-sm" aria-live="polite" data-testid={`xp-preview-${item.id}`}>
+            {!metrics ? <span className="text-muted-foreground">{t('review.previewWaiting', 'Fill in the numbers to see the score.')}</span>
+              : preview.isError ? <span className="text-destructive">{apiMessage(preview.error, t('review.previewFailed', 'Could not work out the score.'))}</span>
+              : !preview.data ? <span className="text-muted-foreground">{t('review.previewLoading', 'Working out the score…')}</span>
+              : (
+                <>
+                  <p className="font-semibold">{t('review.previewXp', 'This post earns {{xp}} XP', { xp: preview.data.xp })}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {t('review.previewLine', 'Reach {{reach}} + engagement {{eng}}, growth ×{{growth}}, quality ×{{quality}}.', { reach: preview.data.reachPoints, eng: preview.data.engagementPoints, growth: preview.data.growthMultiplier, quality: preview.data.qualityMultiplier })}
+                    {' '}{preview.data.baseline === null ? t('review.noBaseline', 'No earlier approved posts from this creator, so growth is neutral.') : t('review.baseline', "Their recent average engagement score is {{b}}.", { b: Math.round(preview.data.baseline) })}
+                  </p>
+                  {preview.data.flags.includes('high_engagement_rate') && <p className="mt-1 flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-300"><AlertTriangle size={13} className="mt-0.5 shrink-0" aria-hidden="true" />{t('review.flagRate', 'Unusually many likes and reposts for the views. Check the screenshot closely.')}</p>}
+                </>
+              )}
+          </div>
           <label className="text-xs font-medium">{t('review.reason', 'Note (needed to reject)')}
             <input className={`${input} mt-1`} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder={t('review.reasonPlaceholder', 'For example: the post is not about the campaign')} data-testid={`input-note-${item.id}`} />
           </label>
-          <div className="flex flex-wrap gap-2 sm:col-span-2">
-            <Button type="button" size="sm" disabled={decide.isPending} onClick={() => void act('approve')} data-testid={`button-approve-${item.id}`}><Check size={14} aria-hidden="true" /> {t('review.approve', 'Approve')}</Button>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" size="sm" disabled={decide.isPending || !preview.data} onClick={() => void act('approve')} data-testid={`button-approve-${item.id}`}><Check size={14} aria-hidden="true" /> {t('review.approve', 'Approve')}</Button>
             <Button type="button" size="sm" variant="outline" disabled={decide.isPending} onClick={() => void act('reject')} data-testid={`button-reject-${item.id}`}><X size={14} aria-hidden="true" /> {t('review.reject', 'Reject')}</Button>
           </div>
-          {error && <p role="alert" className="text-xs text-destructive sm:col-span-2">{error}</p>}
+          {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
         </div>
       )}
     </article>
@@ -100,13 +165,13 @@ function CampaignReviewPanel({ campaignId, userId }: { campaignId: number; userI
         <p className="mt-1 text-sm text-muted-foreground">
           {data.role === 'owner' ? t('review.ownerIntro', 'You launched this campaign, so you decide which proofs earn XP. Each creator is paid their share of the pool by XP.') : t('review.adminIntro', 'These proofs were disputed by their creators. Your decision is final.')}
         </p>
-        {data.role === 'owner' && <p className="mt-1 text-xs text-muted-foreground">{t('review.xpHelp', 'Give XP for how well the post did its job: reach, quality and fit with your brief (1 to {{max}}). An automatic score will replace this later.', { max: data.maxXp })}</p>}
+        {data.role === 'owner' && <p className="mt-1 text-xs text-muted-foreground">{t('review.xpHelp', 'XP is worked out for you from the post numbers, the creator growth and your 1 to 5 rating. One post can earn at most {{max}} XP.', { max: data.maxXp })}</p>}
         {!data.canDecide && <p className="mt-2 rounded-xl bg-secondary/40 p-3 text-sm">{t('review.closed', 'Reviews are closed for this campaign because payouts have started or it has ended.')}</p>}
         {data.role === 'owner' && waiting > 0 && <p className="mt-2 text-sm font-medium">{t('review.waitingCount', '{{count}} waiting for you', { count: waiting })}</p>}
       </div>
       {data.submissions.length === 0
         ? <p className={`${box} p-6 text-sm text-muted-foreground`}>{data.role === 'owner' ? t('review.none', 'No proofs yet. They appear here as creators send them.') : t('review.noneDisputed', 'Nothing is in dispute.')}</p>
-        : data.submissions.map((item) => <ReviewCard key={item.id} item={item} role={data.role} canDecide={data.canDecide} maxXp={data.maxXp} userId={userId} />)}
+        : data.submissions.map((item) => <ReviewCard key={item.id} item={item} role={data.role} canDecide={data.canDecide} userId={userId} />)}
     </section>
   );
 }

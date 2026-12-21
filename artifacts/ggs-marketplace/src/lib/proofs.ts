@@ -13,7 +13,14 @@ export type ProofSubmissionRow = {
   reviewNote?: string | null;
   disputeNote?: string | null;
   canDispute?: boolean;
+  impressions?: number | null;
+  likes?: number;
+  reposts?: number;
+  replies?: number;
+  bookmarks?: number | null;
 };
+
+export type PostMetrics = { impressions: number; likes: number; reposts: number; replies: number; bookmarks: number };
 
 const MAX_BYTES = 2 * 1024 * 1024;
 const MAX_SIDE = 1600;
@@ -58,11 +65,11 @@ export function useUploadProof() {
 export function useSubmitProof(userId: string | undefined) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (input: { campaignId: number; link: string; walletAddress: string; postProofId: number; analyticsProofId?: number }) =>
+    mutationFn: (input: { campaignId: number; link: string; walletAddress: string; postProofId: number; analyticsProofId?: number; metrics: PostMetrics }) =>
       customFetch<ProofSubmissionRow>(`/api/campaigns/${input.campaignId}/proof-submissions`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ link: input.link, walletAddress: input.walletAddress, postProofId: input.postProofId, analyticsProofId: input.analyticsProofId }),
+        body: JSON.stringify({ link: input.link, walletAddress: input.walletAddress, postProofId: input.postProofId, analyticsProofId: input.analyticsProofId, metrics: input.metrics }),
       }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['gg', 'proof-submissions', userId ?? 'anon'] }),
   });

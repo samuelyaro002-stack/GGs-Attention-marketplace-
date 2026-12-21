@@ -1,6 +1,7 @@
 import { customFetch } from '@workspace/api-client-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+import type { PostMetrics } from '@/lib/proofs';
 
 export type ReviewQueue = {
   isAdmin: boolean;
@@ -22,6 +23,23 @@ export type ReviewItem = {
   lockedByAdmin: boolean;
   proofs: Array<{ id: number; kind: 'post' | 'analytics' }>;
   flags: string[];
+  metrics: PostMetrics;
+  quality: number | null;
+  xpBreakdown: XpBreakdown | null;
+};
+
+export type XpBreakdown = {
+  inputs: PostMetrics;
+  quality: number;
+  weightedEngagement: number;
+  baseline: number | null;
+  reachPoints: number;
+  engagementPoints: number;
+  growthMultiplier: number;
+  qualityMultiplier: number;
+  xp: number;
+  flags: string[];
+  claimed?: PostMetrics;
 };
 
 export type CampaignReview = {
@@ -65,13 +83,28 @@ function useRefresh(userId?: string) {
 export function useReviewDecision(userId?: string) {
   const refresh = useRefresh(userId);
   return useMutation({
-    mutationFn: (input: { submissionId: number; decision: 'approve' | 'reject'; xp?: number; note?: string }) =>
+    mutationFn: (input: { submissionId: number; decision: 'approve' | 'reject'; metrics?: PostMetrics; quality?: number; note?: string }) =>
       customFetch(`/api/submissions/${input.submissionId}/review`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ decision: input.decision, xp: input.xp, note: input.note }),
+        body: JSON.stringify({ decision: input.decision, metrics: input.metrics, quality: input.quality, note: input.note }),
       }),
     onSuccess: refresh,
+  });
+}
+
+/** What a set of numbers and a rating would score. Nothing is saved. */
+export function useScorePreview(submissionId: number, metrics: PostMetrics | null, quality: number, enabled: boolean) {
+  return useQuery({
+    queryKey: ['gg', 'score-preview', submissionId, metrics, quality],
+    queryFn: () => customFetch<XpBreakdown>(`/api/submissions/${submissionId}/score-preview`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ metrics, quality }),
+    }),
+    enabled: enabled && metrics !== null,
+    retry: false,
+    staleTime: 30_000,
   });
 }
 

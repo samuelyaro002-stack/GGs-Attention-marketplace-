@@ -8,6 +8,7 @@ import { inspectImage, MAX_PROOF_BYTES, parseXPostLink } from "../proof-image";
 import { createProofStorage, newProofKey, type ProofStorage } from "../proof-storage";
 import { normalizeNonzeroWalletAddress } from "../reward-eligibility";
 import { proofSubmissionsAreOpen } from "../reward-lifecycle";
+import { parseMetrics } from "../xp-formula";
 
 const MAX_PROOFS_PER_USER_PER_CAMPAIGN = 8;
 const userIdOf = (req: Request) => (req as Request & { userId: string }).userId;
@@ -170,7 +171,7 @@ export function createProofsRouter(
   /** Submit a post with its screenshots. Scoring and review happen later; XP stays 0 until approved. */
   router.post("/campaigns/:campaignId/proof-submissions", authenticate, async (req, res): Promise<void> => {
     const campaignId = idParam(req.params.campaignId);
-    const body = cleanObject(req.body) as { link?: unknown; postProofId?: unknown; analyticsProofId?: unknown; walletAddress?: unknown };
+    const body = cleanObject(req.body) as { link?: unknown; postProofId?: unknown; analyticsProofId?: unknown; walletAddress?: unknown; metrics?: unknown };
     const postProofId = idParam(body?.postProofId);
     const analyticsProofId = body?.analyticsProofId == null ? null : idParam(body.analyticsProofId);
     if (!campaignId || !postProofId || (body?.analyticsProofId != null && !analyticsProofId)) {
@@ -187,6 +188,12 @@ export function createProofsRouter(
       res.status(400).json({ error: "Add the wallet address where you want to be paid. It starts with 0x.", code: "wallet_required" });
       return;
     }
+    const parsedMetrics = parseMetrics(body?.metrics);
+    if (!parsedMetrics.ok) {
+      res.status(400).json({ error: parsedMetrics.error, code: parsedMetrics.code });
+      return;
+    }
+    const metrics = parsedMetrics.metrics;
     const userId = userIdOf(req);
     const context = await loadContext(userId, campaignId);
     if (context.failure) {
@@ -222,7 +229,8 @@ export function createProofsRouter(
         .insert(submissionsTable)
         .values({
           campaignId, handle: context.creator.xHandle!, platform: "X (Twitter)", link: link.canonical,
-          walletAddress, accountAge: "established", likes: 0, reposts: 0, replies: 0, trust: 1, xp: 0,
+          walletAddress, accountAge: "established", likes: metrics.likes, reposts: metrics.reposts, replies: metrics.replies,
+          impressions: metrics.impressions, bookmarks: metrics.bookmarks, trust: 1, xp: 0,
           creatorUserId: userId, reviewStatus: "submitted", postId: link.postId,
         })
         .returning();
@@ -247,7 +255,7 @@ export function createProofsRouter(
   /** The signed-in creator's own proof submissions, newest first. */
   router.get("/me/proof-submissions", authenticate, async (req, res): Promise<void> => {
     const rows = await db
-      .select({ id: submissionsTable.id, campaignId: submissionsTable.campaignId, link: submissionsTable.link, walletAddress: submissionsTable.walletAddress, reviewStatus: submissionsTable.reviewStatus, xp: submissionsTable.xp, createdAt: submissionsTable.createdAt, reviewNote: submissionsTable.reviewNote, disputeNote: submissionsTable.disputeNote, reviewedBy: submissionsTable.reviewedBy, ownerUserId: campaignsTable.ownerUserId, campaignStatus: campaignsTable.rewardStatus })
+      .select({ id: submissionsTable.id, campaignId: submissionsTable.campaignId, link: submissionsTable.link, walletAddress: submissionsTable.walletAddress, reviewStatus: submissionsTable.reviewStatus, xp: submissionsTable.xp, createdAt: submissionsTable.createdAt, reviewNote: submissionsTable.reviewNote, disputeNote: submissionsTable.disputeNote, impressions: submissionsTable.impressions, likes: submissionsTable.likes, reposts: submissionsTable.reposts, replies: submissionsTable.replies, bookmarks: submissionsTable.bookmarks, quality: submissionsTable.quality, xpBreakdown: submissionsTable.xpBreakdown, reviewedBy: submissionsTable.reviewedBy, ownerUserId: campaignsTable.ownerUserId, campaignStatus: campaignsTable.rewardStatus })
       .from(submissionsTable)
       .innerJoin(campaignsTable, eq(campaignsTable.id, submissionsTable.campaignId))
       .where(eq(submissionsTable.creatorUserId, userIdOf(req)))

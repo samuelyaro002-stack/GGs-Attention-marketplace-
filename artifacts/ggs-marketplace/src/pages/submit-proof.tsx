@@ -8,9 +8,18 @@ import { useGGAuth } from '@/components/auth';
 import { apiMessage, useMyProfiles } from '@/lib/profiles';
 import { connectWallet } from '@/lib/reward-pool';
 import { useDisputeSubmission } from '@/lib/reviews';
-import { compressScreenshot, useMyProofSubmissions, useSubmitProof, useUploadProof } from '@/lib/proofs';
+import { compressScreenshot, useMyProofSubmissions, useSubmitProof, useUploadProof, type PostMetrics } from '@/lib/proofs';
 
 const field = 'mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm';
+const METRIC_FIELDS: Array<{ key: keyof PostMetrics; label: string; fallback: string }> = [
+  { key: 'impressions', label: 'proof.metricViews', fallback: 'Views' },
+  { key: 'likes', label: 'proof.metricLikes', fallback: 'Likes' },
+  { key: 'reposts', label: 'proof.metricReposts', fallback: 'Reposts' },
+  { key: 'replies', label: 'proof.metricReplies', fallback: 'Replies' },
+  { key: 'bookmarks', label: 'proof.metricBookmarks', fallback: 'Bookmarks' },
+];
+const emptyNumbers = { impressions: '', likes: '', reposts: '', replies: '', bookmarks: '' };
+const toCount = (value: string) => (/^\d{1,10}$/.test(value.trim()) ? Number(value.trim()) : null);
 
 function ScreenshotPicker({ label, hint, file, onChange, testId }: { label: string; hint: string; file: File | null; onChange: (file: File | null) => void; testId: string }) {
   const [preview, setPreview] = useState<string | null>(null);
@@ -50,6 +59,7 @@ export default function SubmitProof() {
   const [link, setLink] = useState('');
   const [post, setPost] = useState<File | null>(null);
   const [analytics, setAnalytics] = useState<File | null>(null);
+  const [numbers, setNumbers] = useState(emptyNumbers);
   const [wallet, setWallet] = useState('');
   const [walletTouched, setWalletTouched] = useState(false);
   const [connecting, setConnecting] = useState(false);
@@ -84,13 +94,19 @@ export default function SubmitProof() {
     if (!campaignId) { setError(t('proof.pickCampaign', 'Choose a campaign.')); return; }
     if (!post) { setError(t('proof.needPost', 'Add a screenshot of your post.')); return; }
     if (!walletValid) { setError(t('proof.needWallet', 'Add the wallet address where you want to be paid. It starts with 0x and has 42 characters.')); return; }
+    const counts = METRIC_FIELDS.map((f) => toCount(numbers[f.key]));
+    if (counts.some((n) => n === null)) { setError(t('proof.needNumbers', 'Fill in all five numbers from your post. Use 0 where there are none.')); return; }
+    const metrics = Object.fromEntries(METRIC_FIELDS.map((f, i) => [f.key, counts[i] as number])) as PostMetrics;
+    if (metrics.likes + metrics.reposts + metrics.replies + metrics.bookmarks > metrics.impressions) {
+      setError(t('proof.numbersAdd', 'Likes, reposts, replies and bookmarks add up to more than the views. Check them against your screenshot.')); return;
+    }
     setStep('working');
     try {
       const postImage = await compressScreenshot(post);
       const postProof = await upload.mutateAsync({ campaignId, kind: 'post', image: postImage });
       const analyticsProof = analytics ? await upload.mutateAsync({ campaignId, kind: 'analytics', image: await compressScreenshot(analytics) }) : null;
-      await submit.mutateAsync({ campaignId, link: link.trim(), walletAddress: wallet.trim(), postProofId: postProof.id, analyticsProofId: analyticsProof?.id });
-      setStep('done'); setPost(null); setAnalytics(null); setLink('');
+      await submit.mutateAsync({ campaignId, link: link.trim(), walletAddress: wallet.trim(), postProofId: postProof.id, analyticsProofId: analyticsProof?.id, metrics });
+      setStep('done'); setPost(null); setAnalytics(null); setLink(''); setNumbers(emptyNumbers);
     } catch (e) {
       setStep('idle');
       setError(apiMessage(e, e instanceof Error ? e.message : t('profiles.tryAgain', 'Something went wrong. Try again.')));
@@ -127,6 +143,17 @@ export default function SubmitProof() {
               </div>
               {wallet && !walletValid && <p className="mt-1 text-xs text-destructive">{t('proof.walletInvalid', 'That does not look like a wallet address yet.')}</p>}
             </div>
+            <fieldset>
+              <legend className="text-sm font-medium">{t('proof.numbersTitle', 'Numbers from your post')}</legend>
+              <p className="mt-0.5 text-xs text-muted-foreground">{t('proof.numbersHint', 'Copy them from the post and its analytics. The campaign owner checks them against your screenshot, and can correct them.')}</p>
+              <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-5">
+                {METRIC_FIELDS.map((f) => (
+                  <label key={f.key} className="text-xs font-medium">{t(f.label, f.fallback)}
+                    <input className={`${field} font-mono`} inputMode="numeric" pattern="[0-9]*" value={numbers[f.key]} onChange={(e) => setNumbers({ ...numbers, [f.key]: e.target.value.replace(/[^0-9]/g, '') })} placeholder="0" required data-testid={`input-metric-${f.key}`} />
+                  </label>
+                ))}
+              </div>
+            </fieldset>
             <ScreenshotPicker label={t('proof.postShot', 'Screenshot of your post')} hint={t('proof.postHint', 'Show the whole post with its views and likes.')} file={post} onChange={setPost} testId="input-proof-post" />
             <ScreenshotPicker label={t('proof.analyticsShot', 'Screenshot of post analytics (optional)')} hint={t('proof.analyticsHint', 'Open the post, tap View post analytics, and capture the numbers.')} file={analytics} onChange={setAnalytics} testId="input-proof-analytics" />
             <Button type="submit" disabled={step === 'working'} data-testid="button-submit-proof">{step === 'working' ? t('proof.sending', 'Uploading…') : t('proof.send', 'Send proof')} <ArrowRight size={15} /></Button>
@@ -134,7 +161,8 @@ export default function SubmitProof() {
           </form>
         )}
       </section>
-      <aside className="rounded-[1.4rem] border border-border bg-card p-6" aria-labelledby="my-proofs">
+      <aside className="space-y-6" aria-label={t('proof.sideTitle', 'Your submissions and how XP works')}>
+      <section className="rounded-[1.4rem] border border-border bg-card p-6" aria-labelledby="my-proofs">
         <h3 id="my-proofs" className="font-semibold">{t('proof.mine', 'Your submissions')}</h3>
         {mine.data?.length === 0 && <p className="mt-3 text-sm text-muted-foreground">{t('proof.none', 'Nothing sent yet.')}</p>}
         <ul className="mt-3 space-y-3">
@@ -158,6 +186,18 @@ export default function SubmitProof() {
             </li>
           ))}
         </ul>
+      </section>
+      <details className="rounded-[1.4rem] border border-border bg-card p-6 text-sm" data-testid="xp-explainer">
+        <summary className="cursor-pointer font-semibold" data-cursor="hover">{t('proof.xpTitle', 'How your XP is scored')}</summary>
+        <ul className="mt-3 list-disc space-y-1.5 pl-5 text-muted-foreground">
+          <li>{t('proof.xpReach', 'Reach: more views earn more points, with diminishing returns.')}</li>
+          <li>{t('proof.xpEngage', 'Engagement: reposts and replies count three times a like, bookmarks twice.')}</li>
+          <li>{t('proof.xpGrowth', 'Growth: beating your own recent average raises your score by up to 50%. Falling short lowers it by at most 10%.')}</li>
+          <li>{t('proof.xpQuality', 'Quality: the campaign owner rates how well the post matched their brief, from 1 to 5.')}</li>
+          <li>{t('proof.xpCap', 'One post can earn at most 1,800 XP, so a single viral post cannot take the whole pool.')}</li>
+          <li>{t('proof.xpShare', 'Your payout is your share of all approved XP in the campaign.')}</li>
+        </ul>
+      </details>
       </aside>
     </div>
   );
