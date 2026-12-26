@@ -5,6 +5,7 @@ import {
 } from 'viem';
 import { celo, celoSepolia } from 'viem/chains';
 import { celoRewardPoolAbi } from '@workspace/celo-contract';
+import { chooseWallet } from '@/lib/wallet-provider';
 import type { CeloRewardPoolConfig } from '@workspace/api-client-react';
 export { celoRewardPoolAbi };
 
@@ -45,8 +46,9 @@ function publicClientFor(config: CeloRewardPoolConfig) {
 async function wallet(config: CeloRewardPoolConfig, expectedWallet?: string) {
   assertReady(config);
   const chain = chainFor(config);
-  if (!window.ethereum) throw new Error(`Install an EVM wallet to use ${config.chainName}.`);
-  const client = createWalletClient({ chain, transport: custom(window.ethereum) });
+  // Ask which wallet to use instead of trusting whichever one grabbed window.ethereum.
+  const { provider } = await chooseWallet();
+  const client = createWalletClient({ chain, transport: custom(provider as Parameters<typeof custom>[0]) });
   const [account] = await client.requestAddresses();
   if (!account) throw new Error('Connect a wallet.');
   if (expectedWallet && account.toLowerCase() !== expectedWallet.toLowerCase()) {
@@ -98,8 +100,8 @@ export async function connectCeloWallet(config: CeloRewardPoolConfig) {
 
 export async function connectCeloAddress(config: CeloRewardPoolConfig) {
   const chain = chainFor(config);
-  if (!window.ethereum) throw new Error(`Install an EVM wallet to use ${config.chainName}.`);
-  const client = createWalletClient({ chain, transport: custom(window.ethereum) });
+  const { provider } = await chooseWallet();
+  const client = createWalletClient({ chain, transport: custom(provider as Parameters<typeof custom>[0]) });
   const [account] = await client.requestAddresses();
   if (!account) throw new Error('Connect a wallet.');
   return { address: account };

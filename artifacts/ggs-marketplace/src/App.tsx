@@ -1,5 +1,6 @@
 import { CustomCursor } from '@/components/custom-cursor';
 import { SkyBackground } from '@/components/sky-background';
+import { WalletPicker } from '@/components/wallet-picker';
 import { useMyProfiles } from '@/lib/profiles';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ThemeProvider } from 'next-themes';
@@ -178,6 +179,7 @@ function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="grain sky-on min-h-[100dvh] text-foreground">
       <SkyBackground />
+      <WalletPicker />
       <header className={`market-header sticky top-3 z-20 px-3 ${compact ? 'is-compact' : ''}`}>
         <div className={`market-pill mx-auto flex ${compact ? 'h-[56px]' : 'h-[64px]'} max-w-[1440px] items-center justify-between rounded-full border border-border bg-card/95 pl-5 pr-3 shadow-lg backdrop-blur-md lg:pl-6`}>
           <BrandMark />

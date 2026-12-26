@@ -9,6 +9,7 @@
     "serve": "vite preview --config vite.config.ts --host 0.0.0.0",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test:ocr": "tsx --test src/lib/ocr-parse.test.mjs",
+    "test:wallet": "tsx --test src/lib/wallet-provider.test.mjs",
     "test:campaign-launch": "tsx --test src/lib/campaign-launch-flow.test.mjs src/lib/celo-funding-guard.test.mjs src/lib/campaign-launch-keyboard.test.mjs"
   },
   "devDependencies": {

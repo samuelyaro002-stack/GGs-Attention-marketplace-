@@ -1,3 +1,4 @@
+import { forgetWallet, useChosenWalletName } from '@/lib/wallet-provider';
 import { useReviewQueue } from '@/lib/reviews';
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
@@ -50,6 +51,7 @@ export function CeloRewardPoolPanel({ campaign }: { campaign: Campaign }) {
   const reviewQueue = useReviewQueue(isSignedIn ? user?.id : undefined);
   const owns = Boolean(reviewQueue.data?.campaigns.some((c) => c.id === campaign.id));
   const canManage = admin || owns;
+  const walletName = useChosenWalletName();
   useEffect(() => {
     if (!canManage || campaign.rewardStatus !== 'draft' || new URLSearchParams(window.location.search).get('fund') !== '1') return;
     const timer = window.setTimeout(() => document.getElementById('fund-campaign')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 600);
@@ -307,6 +309,11 @@ export function CeloRewardPoolPanel({ campaign }: { campaign: Campaign }) {
           <Button type="button" className="mt-4" onClick={() => void startFunding()} disabled={!canFund || refreshFundingQuote.isPending} aria-busy={busy || refreshFundingQuote.isPending} data-testid="button-fund-celo">
             {phase === 'approval' ? t('celo.approving') : phase === 'funding' ? t('celo.funding') : busy ? t('celo.confirming') : refreshFundingQuote.isPending ? t('launchFlow.refreshing') : campaign.usdTargetAmount && (!fundingQuote || quoteSeconds <= 0) ? t('paymentDetails.refreshFundingQuote') : campaign.usdTargetAmount ? t('paymentDetails.confirmFunding') : t('celo.beginDeposit')} <ArrowUpRight size={15} />
         </Button>
+        <p className="mt-2 text-xs text-muted-foreground" data-testid="text-deposit-wallet">
+          {walletName
+            ? <>{t('wallet.using', 'Wallet: {{name}}.', { name: walletName })}{' '}<button type="button" className="text-primary underline" data-cursor="hover" onClick={forgetWallet} data-testid="button-change-wallet">{t('wallet.change', 'Change wallet')}</button></>
+            : t('wallet.willAsk', 'You will be asked which wallet to use before anything is sent.')}
+        </p>
         {approvalHash && <p className="mt-2 text-xs">{t('celo.approvalSubmitted')} <a href={explorer(approvalHash, config?.explorerUrl ?? 'https://celo-sepolia.blockscout.com')} target="_blank" rel="noreferrer" className="text-primary underline">{t('celo.viewTransaction')}</a></p>}
       </div>}
       {owns && !admin && campaign.rewardStatus !== 'draft' && <p className="mt-5 text-xs text-muted-foreground" data-testid="text-owner-payout-note">

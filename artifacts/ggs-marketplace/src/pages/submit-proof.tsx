@@ -6,7 +6,7 @@ import { useListCampaigns } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { useGGAuth } from '@/components/auth';
 import { apiMessage, useMyProfiles } from '@/lib/profiles';
-import { connectWallet } from '@/lib/reward-pool';
+import { requestWalletAddress } from '@/lib/wallet-provider';
 import { useDisputeSubmission } from '@/lib/reviews';
 import { compressScreenshot, useMyProofSubmissions, useSubmitProof, useUploadProof, type PostMetrics } from '@/lib/proofs';
 
@@ -75,7 +75,7 @@ export default function SubmitProof() {
   const walletValid = /^0x[a-fA-F0-9]{40}$/.test(wallet.trim());
   const useConnectedWallet = async () => {
     setError(''); setConnecting(true);
-    try { const { address } = await connectWallet(); setWallet(address); setWalletTouched(true); }
+    try { const { address } = await requestWalletAddress(); setWallet(address); setWalletTouched(true); }
     catch (e) { setError(e instanceof Error ? e.message : t('creatorDetail.couldNotConnect')); }
     finally { setConnecting(false); }
   };
