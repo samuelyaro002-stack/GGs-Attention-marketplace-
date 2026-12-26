@@ -55,8 +55,12 @@ function ReviewCard({ item, role, canDecide, userId }: { item: ReviewItem; role:
   const [quality, setQuality] = useState(item.quality ?? 3);
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
+  const [editing, setEditing] = useState(false);
   const disputed = item.reviewStatus === 'disputed';
   const mayAct = canDecide && !item.lockedByAdmin && (role === 'owner' ? !disputed : disputed);
+  const decided = item.reviewStatus === 'approved' || item.reviewStatus === 'rejected';
+  /** Once a post is decided the form folds away and a result panel takes its place, until the reviewer asks to change it. */
+  const showForm = mayAct && (!decided || editing);
   const statusText = {
     submitted: t('review.waiting', 'Waiting for a decision'),
     checked: t('review.waiting', 'Waiting for a decision'),
@@ -84,7 +88,7 @@ function ReviewCard({ item, role, canDecide, userId }: { item: ReviewItem; role:
   const readValues = METRICS.flatMap((m) => { const v = reader.result?.metrics[m.key]; return v === undefined ? [] : [{ ...m, read: v, typed: item.metrics[m.key] }]; });
   const differs = (a: number, b: number) => Math.abs(a - b) > Math.max(2, Math.round(b * 0.05));
   const applyReadNumbers = () => setNums((current) => ({ ...current, ...Object.fromEntries(readValues.map((v) => [v.key, String(v.read)])) }));
-  const preview = useScorePreview(item.id, settledMetrics, quality, mayAct);
+  const preview = useScorePreview(item.id, settledMetrics, quality, showForm);
   const changed = METRICS.filter((m) => nums[m.key] !== String(item.metrics[m.key]));
   const act = async (decision: 'approve' | 'reject') => {
     setError('');
@@ -92,6 +96,7 @@ function ReviewCard({ item, role, canDecide, userId }: { item: ReviewItem; role:
     try {
       await decide.mutateAsync({ submissionId: item.id, decision, metrics: decision === 'approve' ? (metrics ?? undefined) : undefined, quality: decision === 'approve' ? quality : undefined, note: note.trim() || undefined });
       setNote('');
+      setEditing(false);
     } catch (e) { setError(apiMessage(e, t('profiles.tryAgain', 'Something went wrong. Try again.'))); }
   };
   const post = item.proofs.find((p) => p.kind === 'post');
@@ -104,7 +109,7 @@ function ReviewCard({ item, role, canDecide, userId }: { item: ReviewItem; role:
           <a href={item.link} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 text-xs text-primary underline">{item.link.replace('https://x.com/', '')} <ExternalLink size={12} aria-hidden="true" /></a>
           {item.walletAddress && <p className="mt-1 font-mono text-[11px] text-muted-foreground">{item.walletAddress.slice(0, 8)}…{item.walletAddress.slice(-6)}</p>}
         </div>
-        <span className="rounded-full bg-secondary/50 px-3 py-1 text-xs font-medium">{statusText}</span>
+        <span className={`rounded-full px-3 py-1 text-xs font-medium ${item.reviewStatus === 'approved' ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300' : item.reviewStatus === 'rejected' ? 'bg-destructive/10 text-destructive' : 'bg-secondary/50'}`}>{statusText}</span>
       </header>
       {item.flags.length > 0 && <ul className="mt-3 space-y-1">{item.flags.map((flag) => <li key={flag} className="flex items-start gap-2 text-xs text-amber-700 dark:text-amber-300"><AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />{flagText[flag] ?? flag}</li>)}</ul>}
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -114,7 +119,19 @@ function ReviewCard({ item, role, canDecide, userId }: { item: ReviewItem; role:
       {item.disputeNote && <p className="mt-4 rounded-xl bg-secondary/40 p-3 text-sm"><span className="font-medium">{t('review.creatorSays', 'Creator says:')}</span> {item.disputeNote}</p>}
       {item.reviewNote && <p className="mt-3 text-sm text-muted-foreground"><span className="font-medium text-foreground">{t('review.note', 'Note:')}</span> {item.reviewNote}</p>}
       {item.lockedByAdmin && <p className="mt-3 text-xs text-muted-foreground">{t('review.locked', 'An admin settled this one, so it cannot be changed.')}</p>}
-      {mayAct && (
+      {mayAct && decided && !editing && (
+        <div role="status" className={`mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 ${item.reviewStatus === 'approved' ? 'border-emerald-500/40 bg-emerald-500/10' : 'border-destructive/30 bg-destructive/5'}`} data-testid={`review-result-${item.id}`}>
+          <div className="flex items-start gap-2 text-sm">
+            {item.reviewStatus === 'approved' ? <Check size={18} className="mt-0.5 shrink-0 text-emerald-700 dark:text-emerald-300" aria-hidden="true" /> : <X size={18} className="mt-0.5 shrink-0 text-destructive" aria-hidden="true" />}
+            <div>
+              <p className="font-semibold">{item.reviewStatus === 'approved' ? t('review.doneApproved', 'Approved. {{xp}} XP saved.', { xp: item.xp }) : t('review.doneRejected', 'Rejected. The creator can see your reason.')}</p>
+              <p className="text-xs text-muted-foreground">{item.reviewStatus === 'approved' ? t('review.doneApprovedHint', 'This counts toward the payout. You can change it until payouts start.') : t('review.doneRejectedHint', 'They can dispute it once. You can change it until payouts start.')}</p>
+            </div>
+          </div>
+          <Button type="button" size="sm" variant="outline" onClick={() => setEditing(true)} data-testid={`button-change-${item.id}`}>{t('review.change', 'Change decision')}</Button>
+        </div>
+      )}
+      {showForm && (
         <div className="mt-4 grid gap-4 border-t border-border pt-4">
           <fieldset>
             <legend className="text-xs font-medium">{t('review.numbers', 'Numbers on the screenshot')}</legend>
@@ -191,6 +208,7 @@ function ReviewCard({ item, role, canDecide, userId }: { item: ReviewItem; role:
             <Button type="button" size="sm" disabled={decide.isPending || !preview.data} onClick={() => void act('approve')} data-testid={`button-approve-${item.id}`}><Check size={14} aria-hidden="true" /> {t('review.approve', 'Approve')}</Button>
             <Button type="button" size="sm" variant="outline" disabled={decide.isPending} onClick={() => void act('reject')} data-testid={`button-reject-${item.id}`}><X size={14} aria-hidden="true" /> {t('review.reject', 'Reject')}</Button>
           </div>
+          {editing && <Button type="button" size="sm" variant="ghost" disabled={decide.isPending} onClick={() => { setEditing(false); setError(''); }} data-testid={`button-cancel-change-${item.id}`}>{t('review.cancelChange', 'Keep the current decision')}</Button>}
           {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
         </div>
       )}
