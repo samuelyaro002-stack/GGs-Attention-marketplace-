@@ -12,7 +12,7 @@ const TOPIC = keccak256(toHex("UBIClaimed(address,uint256)"));
 const hash = (n) => `0x${n.toString(16).padStart(64, "0")}`;
 
 test("pure helpers", async () => {
-  const { cleanLanguage, cleanLoginMethod, formatUnits18 } = await import("./analytics.ts");
+  const { cleanLanguage, cleanLoginMethod, formatUnits18 } = await import("./analytics-claims.ts");
   assert.equal(cleanLoginMethod("twitter"), "twitter");
   assert.equal(cleanLoginMethod("<script>"), null);
   assert.equal(cleanLoginMethod(5), null);
@@ -56,7 +56,7 @@ test("daily claim verification reads the receipt from Celo mainnet", async (t) =
     return Response.json({ jsonrpc: "2.0", id, error: { code: -32601, message: "no" } });
   };
   t.after(() => { globalThis.fetch = realFetch; delete process.env.TEST_CLAIM_AGE_MS; });
-  const { verifyDailyClaimOnChain, AnalyticsError } = await import("./analytics.ts");
+  const { verifyDailyClaimOnChain, AnalyticsError } = await import("./analytics-claims.ts");
   const ok = await verifyDailyClaimOnChain(hash(1));
   assert.equal(ok.wallet, WALLET);
   assert.equal(ok.amountRaw, "1250000000000000000");
@@ -85,7 +85,7 @@ test("tracking and admin analytics (real database)", { skip: !enabled }, async (
   const { default: express } = await import("express");
   const { createAnalyticsRouter } = await import("./routes/analytics.ts");
   const { requireAuth } = await import("./middlewares/security.ts");
-  const { AnalyticsError } = await import("./analytics.ts");
+  const { AnalyticsError } = await import("./analytics-claims.ts");
   const { pool, db, profilesTable, campaignsTable, appUsersTable, userActiveDaysTable, dailyClaimsTable } = await import("@workspace/db");
   for (const table of [dailyClaimsTable, userActiveDaysTable, appUsersTable, campaignsTable, profilesTable]) await db.delete(table);
 

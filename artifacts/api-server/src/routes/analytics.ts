@@ -3,7 +3,8 @@ import { and, eq, gt, sql } from "drizzle-orm";
 import { db, appUsersTable, dailyClaimsTable, userActiveDaysTable } from "@workspace/db";
 import { logger } from "../lib/logger";
 import { cleanObject, requireAdmin, requireAuth } from "../middlewares/security";
-import { AnalyticsError, analyticsStats, cleanLanguage, cleanLoginMethod, verifyDailyClaimOnChain, type ClaimVerifier } from "../analytics";
+import { analyticsStats } from "../analytics";
+import { AnalyticsError, cleanLanguage, cleanLoginMethod, verifyDailyClaimOnChain, type ClaimVerifier } from "../analytics-claims";
 
 const userIdOf = (req: Request) => (req as Request & { userId: string }).userId;
 /** A person can claim Daily G$ once a day. More than this many recorded in 24 hours is not a real person. */
