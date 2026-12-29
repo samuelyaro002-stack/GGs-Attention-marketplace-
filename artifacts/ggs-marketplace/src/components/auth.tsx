@@ -9,6 +9,7 @@ import { useTheme } from 'next-themes';
 import { useTranslation } from 'react-i18next';
 import i18n from '@/lib/i18n';
 import { safeAuthReturnPath } from '@/lib/campaign-launch-flow';
+import { pingUsage } from '@/lib/analytics';
 
 export const basePath = import.meta.env.BASE_URL.replace(/\/$/, '');
 const appId = import.meta.env.VITE_PRIVY_APP_ID;
@@ -61,6 +62,21 @@ export function GGAuthProvider({ children }: { children: ReactNode }) {
       <PrivyApiBridge>{children}</PrivyApiBridge>
     </PrivyProvider>
   );
+}
+
+/** Tells GG once per page load that a signed-in account is here. No page views, no cookies, no IP addresses. */
+export function UsageReporter() {
+  const privy = usePrivy();
+  const reported = useRef<string | null>(null);
+  const id = privy.ready && privy.authenticated ? privy.user?.id ?? null : null;
+  const types = (privy.user?.linkedAccounts ?? []).map((account) => account.type);
+  const method = types.includes('twitter_oauth') ? 'twitter' : types.includes('google_oauth') ? 'google' : types.includes('email') ? 'email' : types.includes('wallet') ? 'wallet' : null;
+  useEffect(() => {
+    if (!id || reported.current === id) return;
+    reported.current = id;
+    void pingUsage(method, i18n.resolvedLanguage || i18n.language || null);
+  }, [id, method]);
+  return null;
 }
 
 export function AuthCacheInvalidator() {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useGGAuth } from '@/components/auth';
+import { reportDailyClaim } from '@/lib/analytics';
 import { ClaimSDK, CHAIN_DECIMALS, IdentitySDK, chainConfigs } from '@goodsdks/citizen-sdk';
 import { createWalletClient, custom, formatUnits, type Address, type TransactionReceipt } from 'viem';
 import { celo } from 'viem/chains';
@@ -468,6 +469,7 @@ export default function DailyGPage() {
       if (!isCurrent()) return;
       if (receipt.status !== 'success') throw new Error(t('dailyDetail.reverted'));
       setClaimHash(receipt.transactionHash);
+      void reportDailyClaim(receipt.transactionHash);
       setStatus('success');
       if (walletActionPending.current?.id === actionId) {
         walletActionPending.current = null;

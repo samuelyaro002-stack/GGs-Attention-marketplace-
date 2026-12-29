@@ -88,8 +88,9 @@ import SubmitProof from '@/pages/submit-proof';
 import AdminProjectsPage from '@/pages/admin-projects';
 import ReviewPage from '@/pages/review';
 import { ClipboardCheck } from 'lucide-react';
+import AdminAnalyticsPage from '@/pages/admin-analytics';
 import { useReviewQueue } from '@/lib/reviews';
-import { AccountControls, AccountPage, AccountRequired, AuthCacheInvalidator, GGAuthProvider, SignInPage, SignUpPage, UserPortal, basePath } from '@/components/auth';
+import { AccountControls, AccountPage, AccountRequired, AuthCacheInvalidator, GGAuthProvider, UsageReporter, SignInPage, SignUpPage, UserPortal, basePath } from '@/components/auth';
 import {
   CLAIM_WINDOW_SECONDS,
   REWARD_POOL_CONTRACT_ADDRESS,
@@ -175,6 +176,7 @@ function Shell({ children }: { children: ReactNode }) {
     ...(isSignedIn ? [{ href: '/account', label: t('pages.account'), testId: 'account', icon: UserRound }] : []),
     ...(canReview ? [{ href: '/review', label: waitingToReview > 0 ? `${t('review.nav', 'Review')} (${waitingToReview})` : t('review.nav', 'Review'), testId: 'review', icon: ClipboardCheck }] : []),
     ...(isSignedIn && account.data?.id === user?.id && account.data?.isAdmin ? [{ href: '/admin/payouts', label: t('pagesExtra.payouts'), testId: 'payouts', icon: CircleDollarSign }] : []),
+    ...(isSignedIn && account.data?.id === user?.id && account.data?.isAdmin ? [{ href: '/admin/analytics', label: t('analytics.nav', 'Analytics'), testId: 'analytics', icon: BarChart3 }] : []),
   ];
   return (
     <div className="grain sky-on min-h-[100dvh] text-foreground">
@@ -1048,6 +1050,7 @@ function Router() {
             <Route path="/admin/projects" component={AdminProjectsPage} />
             <Route path="/review" component={ReviewPage} />
             <Route path="/admin/payouts" component={CeloAdminDashboard} />
+            <Route path="/admin/analytics" component={AdminAnalyticsPage} />
             <Route path="/creators"><AccountRequired><Creators /></AccountRequired></Route>
             <Route path="/leaderboard" component={Leaderboard} />
             <Route path="/daily-g" component={DailyGPage} />
@@ -1134,7 +1137,7 @@ function ScrollChrome() {
 }
 
 function App() {
-  return <MotionConfig reducedMotion="user"><ThemeProvider attribute="class" defaultTheme="system" enableSystem storageKey="ggs:theme"><WouterRouter base={basePath}><GGAuthProvider><QueryClientProvider client={queryClient}><AuthCacheInvalidator /><TooltipProvider><CustomCursor /><ScrollChrome /><Router /><Toaster /></TooltipProvider></QueryClientProvider></GGAuthProvider></WouterRouter></ThemeProvider></MotionConfig>;
+  return <MotionConfig reducedMotion="user"><ThemeProvider attribute="class" defaultTheme="system" enableSystem storageKey="ggs:theme"><WouterRouter base={basePath}><GGAuthProvider><QueryClientProvider client={queryClient}><AuthCacheInvalidator /><UsageReporter /><TooltipProvider><CustomCursor /><ScrollChrome /><Router /><Toaster /></TooltipProvider></QueryClientProvider></GGAuthProvider></WouterRouter></ThemeProvider></MotionConfig>;
 }
 
 export default App;
